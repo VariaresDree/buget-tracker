@@ -18,9 +18,11 @@ interface Props {
   accounts: Account[];
   tx?: Transaction;
   onDone: () => void;
+  /** Offered when editing. */
+  onDelete?: () => void;
 }
 
-export default function TransactionForm({ accounts, tx, onDone }: Props) {
+export default function TransactionForm({ accounts, tx, onDone, onDelete }: Props) {
   const categories = useCategories();
   const [kind, setKind] = useState<'expense' | 'income'>(
     tx && tx.amount > 0 ? 'income' : 'expense',
@@ -136,6 +138,11 @@ export default function TransactionForm({ accounts, tx, onDone }: Props) {
         onChange={(e) => setNote(e.target.value)}
       />
       <div className="form-actions">
+        {onDelete && (
+          <button type="button" className="danger push-start" disabled={busy} onClick={onDelete}>
+            Delete
+          </button>
+        )}
         <button type="button" className="secondary" onClick={onDone}>
           Cancel
         </button>

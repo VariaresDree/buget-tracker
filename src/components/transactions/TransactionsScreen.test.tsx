@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { addAccount, addCategory, addTransaction, listTransactions } from '../../db/repo';
+import { addAccount, addCategory, addTransaction, addTransfer, listTransactions } from '../../db/repo';
 import { formatDay, todayISO } from '../../lib/dates';
 import { openTab, renderApp, resetApp, unlockVault } from '../../test/helpers';
 
@@ -99,7 +99,7 @@ describe('TransactionsScreen', () => {
     await openTransactionsTab(user);
 
     const row = (await screen.findByText('groceries')).closest('li')!;
-    await user.click(within(row).getByRole('button', { name: 'Edit' }));
+    await user.click(within(row).getByRole('button'));
     const amount = screen.getByLabelText('Amount');
     await user.clear(amount);
     await user.type(amount, '400');
@@ -161,7 +161,8 @@ describe('TransactionsScreen', () => {
     await openTransactionsTab(user);
 
     const row = (await screen.findByText('groceries')).closest('li')!;
-    await user.click(within(row).getByRole('button', { name: 'Delete' }));
+    await user.click(within(row).getByRole('button'));
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
 
     expect(await screen.findByText(/no transactions/i)).toBeInTheDocument();
     expect(await listTransactions()).toHaveLength(0);
@@ -243,5 +244,27 @@ describe('TransactionsScreen', () => {
     expect((await listTransactions())[0].categoryId).toBe(groceries);
     await user.type(await screen.findByRole('searchbox', { name: 'Search' }), 'food');
     expect(await screen.findByText('Groceries', { selector: 'strong' })).toBeInTheDocument();
+  });
+
+  test('a transfer opens to its details and deletes as a pair', async () => {
+    await unlockVault();
+    const a1 = await addAccount({ name: 'Wallet', type: 'cash', startingBalance: 0 });
+    const a2 = await addAccount({ name: 'Bank', type: 'bank', startingBalance: 0 });
+    await addTransfer({ fromAccountId: a1, toAccountId: a2, amount: 3000, date: '2026-07-01' });
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const user = userEvent.setup();
+    await renderApp();
+    await openTab(user, 'Transactions');
+
+    await user.click(await screen.findByRole('button', { name: /Transfer in/ }));
+    expect(screen.getByText('From').nextElementSibling).toHaveTextContent('Wallet');
+    expect(screen.getByText('To').nextElementSibling).toHaveTextContent('Bank');
+
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(await listTransactions()).toHaveLength(2); // declined
+    confirm.mockReturnValue(true);
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(await screen.findByText('No transactions yet')).toBeInTheDocument();
+    expect(await listTransactions()).toHaveLength(0);
   });
 });

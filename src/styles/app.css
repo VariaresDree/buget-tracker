@@ -527,6 +527,36 @@ button.danger {
   margin-left: var(--sp-5);
 }
 
+/* A row that opens something: the button fills the whole card */
+.card-list .tap-row {
+  padding: 0;
+}
+
+.tap-row > button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-4);
+  background: none;
+  border-radius: inherit;
+  text-align: left;
+  font-weight: 400;
+}
+
+.tap-row > button:hover {
+  background: var(--surface-2);
+}
+
+.tap-row .row-main {
+  flex: 1;
+}
+
+.row-chevron {
+  flex: none;
+  color: var(--text-dim);
+}
+
 /* Coloured leading avatar */
 .row-avatar {
   width: 40px;
@@ -882,6 +912,26 @@ button.danger {
 }
 
 /* Search across the top, then the two filters side by side. */
+/* Keeps Delete away from Cancel and Save. */
+.push-start {
+  margin-right: auto;
+}
+
+.detail-list {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--sp-3) var(--sp-5);
+  margin: 0;
+}
+
+.detail-list dt {
+  color: var(--text-dim);
+}
+
+.detail-list dd {
+  margin: 0;
+}
+
 .filters {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1465,6 +1515,11 @@ input[type='color'] {
 
   .tab-bar button.active {
     background: var(--accent-soft);
+  }
+
+  /* Line the title and lock button up with the centred content below. */
+  .app-header {
+    padding-inline: max(var(--sp-6), calc((100% - 1040px) / 2 + var(--sp-6)));
   }
 
   .app-main {
