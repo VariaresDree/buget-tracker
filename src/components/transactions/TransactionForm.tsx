@@ -9,6 +9,7 @@ import {
 import { useCategories } from '../../hooks/useCategories';
 import { todayISO } from '../../lib/dates';
 import { parseAmountInput } from '../../lib/money';
+import CategoryOptions from '../categories/CategoryOptions';
 import FormHeader from '../common/FormHeader';
 import FieldError, { useFieldError } from '../common/FieldError';
 import { showToast } from '../../store/useAppStore';
@@ -17,9 +18,11 @@ interface Props {
   accounts: Account[];
   tx?: Transaction;
   onDone: () => void;
+  /** Offered when editing. */
+  onDelete?: () => void;
 }
 
-export default function TransactionForm({ accounts, tx, onDone }: Props) {
+export default function TransactionForm({ accounts, tx, onDone, onDelete }: Props) {
   const categories = useCategories();
   const [kind, setKind] = useState<'expense' | 'income'>(
     tx && tx.amount > 0 ? 'income' : 'expense',
@@ -33,8 +36,6 @@ export default function TransactionForm({ accounts, tx, onDone }: Props) {
   const [note, setNote] = useState(tx?.note ?? '');
   const { error, fail, invalid } = useFieldError();
   const [busy, run] = useBusy();
-
-  const categoryOptions = categories.filter((c) => c.type === kind && !c.archived);
 
   function switchKind(next: 'expense' | 'income') {
     setKind(next);
@@ -121,12 +122,7 @@ export default function TransactionForm({ accounts, tx, onDone }: Props) {
           setCategoryId(e.target.value === 'none' ? 'none' : Number(e.target.value))
         }
       >
-        <option value="none">Uncategorized</option>
-        {categoryOptions.map((c) => (
-          <option key={c.id} value={c.id}>
-            {c.name}
-          </option>
-        ))}
+        <CategoryOptions categories={categories} type={kind} />
       </select>
       <label htmlFor="tx-date">Date</label>
       <input
@@ -142,6 +138,11 @@ export default function TransactionForm({ accounts, tx, onDone }: Props) {
         onChange={(e) => setNote(e.target.value)}
       />
       <div className="form-actions">
+        {onDelete && (
+          <button type="button" className="danger push-start" disabled={busy} onClick={onDelete}>
+            Delete
+          </button>
+        )}
         <button type="button" className="secondary" onClick={onDone}>
           Cancel
         </button>

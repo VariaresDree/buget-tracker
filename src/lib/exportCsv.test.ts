@@ -7,7 +7,8 @@ const accounts: Account[] = [
   { id: 1, name: 'Wallet', type: 'cash', startingBalance: 0, archived: false, createdAt: 0 },
 ];
 const categories: Category[] = [
-  { id: 5, name: 'Food, Dining', type: 'expense', monthlyCap: null, color: '#fff', archived: false },
+  { id: 5, name: 'Food, Dining', type: 'expense', monthlyCap: null, color: '#fff', archived: false, parentId: null, icon: null },
+  { id: 6, name: 'Groceries', type: 'expense', monthlyCap: null, color: '#fff', archived: false, parentId: 5, icon: null },
 ];
 const tx = (over: Partial<Transaction>): Transaction => ({
   id: 1, date: '2026-07-10', accountId: 1, categoryId: null, amount: 0, note: '',
@@ -18,6 +19,7 @@ test('writes readable rows with names, decimal amounts, and quoted text', () => 
   const csv = transactionsCsv(
     [
       tx({ categoryId: 5, amount: -2550, note: 'lunch "special"' }),
+      tx({ categoryId: 6, amount: -100 }),
       tx({ amount: 500000 }),
       tx({ amount: -100000, transferGroupId: 'g1' }),
     ],
@@ -25,10 +27,11 @@ test('writes readable rows with names, decimal amounts, and quoted text', () => 
     categories,
   );
   expect(Papa.parse(csv).data).toEqual([
-    ['Date', 'Account', 'Category', 'Amount', 'Note'],
-    ['2026-07-10', 'Wallet', 'Food, Dining', '-25.50', 'lunch "special"'],
-    ['2026-07-10', 'Wallet', '', '5000.00', ''],
-    ['2026-07-10', 'Wallet', 'Transfer', '-1000.00', ''],
+    ['Date', 'Account', 'Group', 'Category', 'Amount', 'Note'],
+    ['2026-07-10', 'Wallet', 'Food, Dining', 'Food, Dining', '-25.50', 'lunch "special"'],
+    ['2026-07-10', 'Wallet', 'Food, Dining', 'Groceries', '-1.00', ''],
+    ['2026-07-10', 'Wallet', '', '', '5000.00', ''],
+    ['2026-07-10', 'Wallet', 'Transfer', 'Transfer', '-1000.00', ''],
   ]);
 });
 
@@ -38,6 +41,6 @@ test('neutralises notes a spreadsheet would run as a formula', () => {
     accounts,
     categories,
   );
-  const notes = (Papa.parse(csv).data as string[][]).slice(1).map((r) => r[4]);
+  const notes = (Papa.parse(csv).data as string[][]).slice(1).map((r) => r[5]);
   expect(notes).toEqual(["'=HYPERLINK(\"http://x\")", "'-2+3"]);
 });

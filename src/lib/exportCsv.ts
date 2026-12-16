@@ -9,17 +9,22 @@ export function transactionsCsv(
   categories: Category[],
 ): string {
   const accountName = new Map(accounts.map((a) => [a.id, a.name]));
-  const categoryName = new Map(categories.map((c) => [c.id, c.name]));
+  const categoryById = new Map(categories.map((c) => [c.id, c]));
   return Papa.unparse(
     {
-      fields: ['Date', 'Account', 'Category', 'Amount', 'Note'],
-      data: transactions.map((t) => [
-        t.date,
-        accountName.get(t.accountId) ?? '',
-        t.transferGroupId ? 'Transfer' : (categoryName.get(t.categoryId ?? -1) ?? ''),
-        (t.amount / 100).toFixed(2),
-        t.note,
-      ]),
+      fields: ['Date', 'Account', 'Group', 'Category', 'Amount', 'Note'],
+      data: transactions.map((t) => {
+        const category = categoryById.get(t.categoryId ?? -1);
+        const group = categoryById.get(category?.parentId ?? -1) ?? category;
+        return [
+          t.date,
+          accountName.get(t.accountId) ?? '',
+          t.transferGroupId ? 'Transfer' : (group?.name ?? ''),
+          t.transferGroupId ? 'Transfer' : (category?.name ?? ''),
+          (t.amount / 100).toFixed(2),
+          t.note,
+        ];
+      }),
     },
     // Names and notes are free text: stop spreadsheets running them as formulas.
     // A leading "-" is escaped too, except on the plain negative amounts.

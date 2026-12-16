@@ -24,7 +24,8 @@ describe('DashboardScreen', () => {
 
     // Totals: income 50,000; spent 2,500 + 500 + 700 = 3,700
     expect(await screen.findByText('₱50,000.00')).toBeInTheDocument();
-    expect(screen.getByText('₱3,700.00')).toBeInTheDocument();
+    const spentPill = screen.getByText('Spent', { selector: '.hero-pill *' }).closest('.hero-pill')! as HTMLElement;
+    expect(within(spentPill).getByText('₱3,700.00')).toBeInTheDocument();
 
     // Scope to the budget list — the pie legend repeats category names.
     const budgets = await screen.findByRole('list', { name: 'Budgets' });
@@ -68,7 +69,7 @@ describe('DashboardScreen', () => {
       await screen.findByRole('heading', { name: 'Spending by category' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('heading', { name: 'Spend over time' }),
+      await screen.findByRole('heading', { name: 'Daily tracker' }),
     ).toBeInTheDocument();
 
     const legend = await screen.findByRole('list', { name: 'Category spend legend' });
@@ -79,7 +80,8 @@ describe('DashboardScreen', () => {
   test('charts show empty states when the month has no spend', async () => {
     await unlockVault();
     await renderApp();
-    expect(await screen.findAllByText(/no spending this month/i)).toHaveLength(2);
+    expect(await screen.findByText(/no spending this month/i)).toBeInTheDocument();
+    expect(screen.getByText('Nothing spent on this day.')).toBeInTheDocument();
   });
 
   test('hides categories with no cap and no spending, and prompts to set a budget', async () => {
@@ -103,6 +105,34 @@ describe('DashboardScreen', () => {
     const budgets = await screen.findByRole('list', { name: 'Budgets' });
     expect(within(budgets).getByText('Food')).toBeInTheDocument();
     expect(within(budgets).queryByText('Idle')).not.toBeInTheDocument();
+  });
+
+  test('a general category counts what is inside it, once', async () => {
+    await unlockVault();
+    const acct = await addAccount({ name: 'Wallet', type: 'cash', startingBalance: 0 });
+    const base = { type: 'expense', monthlyCap: null, color: '#f97316' } as const;
+    const food = await addCategory({ ...base, name: 'Food', monthlyCap: 600000 });
+    const groceries = await addCategory({ ...base, name: 'Groceries', parentId: food });
+    await addTransaction({ date: todayISO(), accountId: acct, amount: -10000, categoryId: food });
+    await addTransaction({ date: todayISO(), accountId: acct, amount: -290000, categoryId: groceries });
+    // Left behind by a category deleted before this was handled.
+    await addTransaction({ date: todayISO(), accountId: acct, amount: -5000, categoryId: 999 });
+    await renderApp();
+
+    const budgets = await screen.findByRole('list', { name: 'Budgets' });
+    const foodRow = within(budgets).getByText('Food').closest('li')!;
+    expect(within(foodRow).getByText('₱3,000.00')).toBeInTheDocument();
+    expect(within(foodRow).getByText('₱3,000.00 left')).toBeInTheDocument();
+    const inside = within(foodRow).getByRole('list', { name: 'Inside Food' });
+    expect(within(inside).getByText('₱2,900.00')).toBeInTheDocument();
+    const other = within(inside).getByText('Other Food').closest('li')!;
+    expect(within(other).getByText('₱100.00')).toBeInTheDocument();
+    const lost = within(budgets).getByText('Uncategorized').closest('li')!;
+    expect(within(lost).getByText('₱50.00')).toBeInTheDocument();
+
+    const legend = await screen.findByRole('list', { name: 'Category spend legend' });
+    expect(within(legend).queryByText('Groceries')).not.toBeInTheDocument();
+    expect(within(legend).getByText('₱3,000.00')).toBeInTheDocument();
   });
 
   test('navigates to the previous month', async () => {

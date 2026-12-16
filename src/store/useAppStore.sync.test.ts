@@ -1,7 +1,7 @@
 // End-to-end sync behaviour through the store, with an in-memory server.
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { db } from '../db/db';
-import { addAccount, deleteAccount, exportBackup, listAccounts } from '../db/repo';
+import { addAccount, deleteAccount, exportBackup, listAccounts, setDailyBudget } from '../db/repo';
 import { restoreSafetySnapshot } from '../lib/backupFile';
 import { decryptVault, encryptVault } from '../sync/vaultCrypto';
 import type { RemoteVault } from '../sync/vaultSync';
@@ -111,5 +111,22 @@ describe('sync that replaces unsynced edits', () => {
 
     expect(remote?.version).toBe(2);
     expect(await decryptVault(store().sessionKey!, remote!.ciphertext)).toContain('Offline edit');
+  });
+
+  test('a daily budget set on one device reaches another', async () => {
+    await addAccount({ name: 'Shared', type: 'cash', startingBalance: 0 });
+    await store().runSync();
+    await setDailyBudget(50000);
+    await store().runSync();
+    expect(remote?.version).toBe(2); // the change alone was worth a push
+
+    // A second device that has not seen it yet.
+    await db.meta.delete('dailyBudget');
+    await db.meta.put({ key: 'sync', value: { version: 1 } });
+    await restartAndUnlock();
+    expect(store().dailyBudget).toBe(50000);
+
+    store().lockNow();
+    expect(store().dailyBudget).toBeNull();
   });
 });

@@ -18,3 +18,11 @@ export function parseAmountInput(input: string): number | null {
   if (!AMOUNT_RE.test(trimmed)) return null;
   return Math.round(parseFloat(trimmed.replace(/,/g, '')) * 100);
 }
+
+/** Short form without a symbol for tight spots: 65000 -> "650", 125000 -> "1.3K". */
+export function formatCompact(minor: number): string {
+  return new Intl.NumberFormat('en-US', {
+    notation: 'compact',
+    maximumFractionDigits: minor < 100_000 ? 0 : 1,
+  }).format(minor / 100);
+}

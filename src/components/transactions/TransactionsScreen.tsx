@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeftRight, Pencil, Receipt, SearchX, Trash2 } from 'lucide-react';
+import { ArrowLeftRight, ChevronRight, Receipt, SearchX } from 'lucide-react';
 import { deleteTransaction, listTransactions, type Transaction } from '../../db/repo';
 import { useAccounts } from '../../hooks/useAccounts';
 import { useCategories } from '../../hooks/useCategories';
@@ -7,8 +7,10 @@ import { formatDay, formatMonth, monthOf } from '../../lib/dates';
 import { formatMoney } from '../../lib/money';
 import { matchesQuery } from '../../lib/search';
 import { showToast, useAppStore } from '../../store/useAppStore';
+import CategoryAvatar from '../categories/CategoryAvatar';
 import EmptyState from '../common/EmptyState';
 import TransactionForm from './TransactionForm';
+import TransferDetail from './TransferDetail';
 import TransferForm from './TransferForm';
 import { useBackClose } from '../../hooks/useBackClose';
 
@@ -16,7 +18,7 @@ type Mode =
   | { kind: 'list' }
   | { kind: 'add' }
   | { kind: 'transfer' }
-  | { kind: 'edit'; tx: Transaction };
+  | { kind: 'open'; tx: Transaction };
 
 export default function TransactionsScreen() {
   const accounts = useAccounts();
@@ -58,11 +60,14 @@ export default function TransactionsScreen() {
     [accounts],
   );
 
+  // Includes the group's name, so searching "food" also finds Groceries.
   const categoryName = useCallback(
-    (tx: Transaction) =>
-      tx.transferGroupId
-        ? 'Transfer'
-        : (categories.find((c) => c.id === tx.categoryId)?.name ?? ''),
+    (tx: Transaction) => {
+      if (tx.transferGroupId) return 'Transfer';
+      const category = categories.find((c) => c.id === tx.categoryId);
+      const group = categories.find((c) => c.id === category?.parentId);
+      return [group?.name, category?.name].filter(Boolean).join(' ');
+    },
     [categories],
   );
 
@@ -101,8 +106,8 @@ export default function TransactionsScreen() {
       : 'Delete this transaction?';
     if (!window.confirm(message)) return;
     await deleteTransaction(tx.id);
-    await reload();
-    showToast('Transaction deleted');
+    closeForm();
+    showToast(tx.transferGroupId ? 'Transfer deleted' : 'Transaction deleted');
   }
 
   function closeForm() {
@@ -114,8 +119,25 @@ export default function TransactionsScreen() {
   if (mode.kind === 'add') {
     return <TransactionForm accounts={accounts} onDone={closeForm} />;
   }
-  if (mode.kind === 'edit') {
-    return <TransactionForm accounts={accounts} tx={mode.tx} onDone={closeForm} />;
+  if (mode.kind === 'open') {
+    const { tx } = mode;
+    return tx.transferGroupId ? (
+      <TransferDetail
+        tx={tx}
+        transactions={transactions ?? []}
+        accounts={accounts}
+        symbol={symbol}
+        onDelete={() => void onDelete(tx)}
+        onDone={closeForm}
+      />
+    ) : (
+      <TransactionForm
+        accounts={accounts}
+        tx={tx}
+        onDone={closeForm}
+        onDelete={() => void onDelete(tx)}
+      />
+    );
   }
   if (mode.kind === 'transfer') {
     return <TransferForm accounts={accounts} onDone={closeForm} />;
@@ -215,24 +237,17 @@ export default function TransactionsScreen() {
                 const category = categories.find((c) => c.id === tx.categoryId);
                 const isTransfer = Boolean(tx.transferGroupId);
                 return (
-                  <li key={tx.id}>
-                    <div className="row-lead">
-                      <span
-                        className="row-avatar"
-                        aria-hidden="true"
-                        style={
-                          category
-                            ? { background: `${category.color}22`, color: category.color }
-                            : undefined
-                        }
-                      >
-                        {isTransfer ? (
+                  <li key={tx.id} className="tap-row">
+                    {/* The whole row opens it; Delete is inside. */}
+                    <button type="button" onClick={() => setMode({ kind: 'open', tx })}>
+                      {isTransfer ? (
+                        <span className="row-avatar" aria-hidden="true">
                           <ArrowLeftRight size={20} strokeWidth={1.75} />
-                        ) : (
-                          <Receipt size={20} strokeWidth={1.75} />
-                        )}
-                      </span>
-                      <div className="row-main">
+                        </span>
+                      ) : (
+                        <CategoryAvatar category={category} categories={categories} />
+                      )}
+                      <span className="row-main">
                         <strong>
                           {isTransfer
                             ? tx.amount < 0
@@ -241,29 +256,12 @@ export default function TransactionsScreen() {
                             : (category?.name ?? accountName(tx.accountId))}
                         </strong>
                         {tx.note && <span className="muted">{tx.note}</span>}
-                      </div>
-                    </div>
-                    <div className="row-side">
+                      </span>
                       <span className={tx.amount >= 0 ? 'amount income' : 'amount'}>
                         {formatMoney(tx.amount, symbol)}
                       </span>
-                      {!isTransfer && (
-                        <button
-                          className="icon-btn"
-                          aria-label="Edit"
-                          onClick={() => setMode({ kind: 'edit', tx })}
-                        >
-                          <Pencil size={18} aria-hidden="true" />
-                        </button>
-                      )}
-                      <button
-                        className="icon-btn danger"
-                        aria-label="Delete"
-                        onClick={() => void onDelete(tx)}
-                      >
-                        <Trash2 size={18} aria-hidden="true" />
-                      </button>
-                    </div>
+                      <ChevronRight size={18} className="row-chevron" aria-hidden="true" />
+                    </button>
                   </li>
                 );
               })}

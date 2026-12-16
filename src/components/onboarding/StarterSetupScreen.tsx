@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useAppStore } from '../../store/useAppStore';
 import { downloadBackup } from '../../lib/backupFile';
+import CategoryListPicker from './CategoryListPicker';
 import StarterPicker from './StarterPicker';
 
 type Step = 'accounts' | 'categories' | 'backup';
@@ -33,10 +34,10 @@ export default function StarterSetupScreen() {
       </header>
 
       {step === 'accounts' && (
-        <StarterPicker kind="accounts" onDone={() => setStep('categories')} />
+        <StarterPicker onDone={() => setStep('categories')} />
       )}
       {step === 'categories' && (
-        <StarterPicker kind="categories" onDone={() => setStep('backup')} />
+        <CategoryListPicker onDone={() => setStep('backup')} />
       )}
       {step === 'backup' && (
         <section className="panel-form">

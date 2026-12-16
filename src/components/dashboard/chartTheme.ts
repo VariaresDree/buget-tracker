@@ -9,5 +9,3 @@ export const CHART_TOOLTIP_STYLE: CSSProperties = {
   color: 'var(--text)',
   fontSize: '0.85rem',
 };
-
-export const CHART_AXIS_TICK = { fill: 'var(--text-dim)', fontSize: 12 };

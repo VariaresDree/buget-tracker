@@ -44,7 +44,6 @@ export default function AccountsScreen() {
   }
   if (mode === 'starter') {
     return <StarterPicker
-        kind="accounts"
         onDone={() => setMode('list')}
         onBack={() => setMode('list')}
       />;

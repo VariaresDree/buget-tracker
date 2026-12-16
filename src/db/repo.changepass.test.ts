@@ -10,10 +10,12 @@ import {
   addRecurringRule,
   addTransaction,
   changePassphrase,
+  getDailyBudget,
   listAccounts,
   listCategories,
   listRecurringRules,
   listTransactions,
+  setDailyBudget,
 } from './repo';
 
 const initialState = useAppStore.getState();
@@ -54,8 +56,11 @@ describe('changePassphrase', () => {
 
   test('re-encrypts all data so it still decrypts, values unchanged', async () => {
     await seedData();
+    await setDailyBudget(50000);
+    expect(JSON.stringify(await db.meta.get('dailyBudget'))).not.toContain('50000');
     await changePassphrase(OLD, NEW);
 
+    expect(await getDailyBudget()).toBe(50000);
     // Session key is now the new key, so the repo readers use it.
     expect((await listAccounts())[0]).toMatchObject({ name: 'BPI', startingBalance: 500000 });
     expect((await listCategories())[0]).toMatchObject({ name: 'Food', monthlyCap: 300000 });
@@ -93,4 +98,16 @@ describe('changePassphrase', () => {
     await addTransaction({ date: '2026-07-02', accountId: acct, amount: -999, note: 'After' });
     expect((await listTransactions()).some((t) => t.note === 'After' && t.amount === -999)).toBe(true);
   });
+
+  test('a daily budget under another key never blocks unlocking', async () => {
+    await setDailyBudget(50000);
+    const stale = (await db.meta.get('dailyBudget'))!;
+    await changePassphrase(OLD, NEW);
+    await db.meta.put(stale); // what an older app version would leave behind
+
+    useAppStore.getState().lockNow();
+    expect(await useAppStore.getState().unlock(NEW)).toBe(true);
+    expect(useAppStore.getState().dailyBudget).toBeNull();
+    await changePassphrase(NEW, OLD); // still possible afterwards
+  }, 15_000);
 });

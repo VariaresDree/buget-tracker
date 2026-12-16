@@ -1,7 +1,10 @@
 // Dates are local-timezone YYYY-MM-DD strings; months are YYYY-MM.
 
 export function todayISO(): string {
-  const d = new Date();
+  return toISO(new Date());
+}
+
+function toISO(d: Date): string {
   const month = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${d.getFullYear()}-${month}-${day}`;
@@ -24,6 +27,25 @@ export function addMonths(month: string, delta: number): string {
   return `${newYear}-${String(newMonth).padStart(2, '0')}`;
 }
 
+export function addDays(dateISO: string, delta: number): string {
+  const d = new Date(`${dateISO}T00:00`);
+  d.setDate(d.getDate() + delta);
+  return toISO(d);
+}
+
+/** The seven days, Monday first, of the week holding `dateISO`. */
+export function weekDates(dateISO: string): string[] {
+  const sinceMonday = (new Date(`${dateISO}T00:00`).getDay() + 6) % 7;
+  return Array.from({ length: 7 }, (_, i) => addDays(dateISO, i - sinceMonday));
+}
+
+export function monthDates(month: string): string[] {
+  return Array.from(
+    { length: daysInMonth(month) },
+    (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`,
+  );
+}
+
 /** "November 2026" for a YYYY-MM month, in the device's language. */
 export function formatMonth(month: string): string {
   return new Date(`${month}-01T00:00`).toLocaleDateString(undefined, {
@@ -35,11 +57,8 @@ export function formatMonth(month: string): string {
 /** "Today", "Yesterday", or "Fri, 14 Nov" (with the year when it isn't this one). */
 export function formatDay(dateISO: string, today: string = todayISO()): string {
   if (dateISO === today) return 'Today';
-  const yesterday = new Date(`${today}T00:00`);
-  yesterday.setDate(yesterday.getDate() - 1);
-  const date = new Date(`${dateISO}T00:00`);
-  if (date.getTime() === yesterday.getTime()) return 'Yesterday';
-  return date.toLocaleDateString(undefined, {
+  if (dateISO === addDays(today, -1)) return 'Yesterday';
+  return new Date(`${dateISO}T00:00`).toLocaleDateString(undefined, {
     weekday: 'short',
     day: 'numeric',
     month: 'short',

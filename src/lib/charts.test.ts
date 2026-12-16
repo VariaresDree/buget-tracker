@@ -1,18 +1,11 @@
 import { describe, expect, test } from 'vitest';
 import {
-  cumulativeSpendSeries,
   OTHER_COLOR,
   pieData,
   UNCATEGORIZED_COLOR,
 } from './charts';
 
 const cat = (id: number, name: string, color: string) => ({ id, name, color });
-
-const tx = (
-  date: string,
-  amount: number,
-  transferGroupId: string | null = null,
-) => ({ date, amount, categoryId: null, transferGroupId });
 
 describe('pieData', () => {
   test('maps categories to named slices sorted by value desc', () => {
@@ -53,44 +46,5 @@ describe('pieData', () => {
 
   test('returns empty for no spend', () => {
     expect(pieData([cat(1, 'Food', '#3987e5')], new Map())).toEqual([]);
-  });
-});
-
-describe('cumulativeSpendSeries', () => {
-  test('accumulates daily expenses across the month, carrying quiet days forward', () => {
-    const series = cumulativeSpendSeries(
-      [tx('2026-07-01', -1000), tx('2026-07-03', -500), tx('2026-07-03', -500)],
-      '2026-07',
-    );
-    expect(series).toHaveLength(31);
-    expect(series[0]).toEqual({ day: 1, total: 1000 });
-    expect(series[1]).toEqual({ day: 2, total: 1000 });
-    expect(series[2]).toEqual({ day: 3, total: 2000 });
-    expect(series[30]).toEqual({ day: 31, total: 2000 });
-  });
-
-  test('ignores income, transfers, and other months', () => {
-    const series = cumulativeSpendSeries(
-      [
-        tx('2026-07-05', -1000),
-        tx('2026-07-06', 99900), // income
-        tx('2026-07-07', -7777, 'g1'), // transfer leg
-        tx('2026-06-30', -5555), // other month
-      ],
-      '2026-07',
-    );
-    expect(series[30].total).toBe(1000);
-  });
-
-  test('truncates at throughDay for the current month', () => {
-    const series = cumulativeSpendSeries([tx('2026-07-02', -300)], '2026-07', 10);
-    expect(series).toHaveLength(10);
-    expect(series[9]).toEqual({ day: 10, total: 300 });
-  });
-
-  test('returns an all-zero series when there is no spend', () => {
-    const series = cumulativeSpendSeries([], '2026-02');
-    expect(series).toHaveLength(28);
-    expect(series.every((p) => p.total === 0)).toBe(true);
   });
 });
