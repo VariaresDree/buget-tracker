@@ -4,6 +4,7 @@ import { db } from './db';
 import {
   addAccount,
   addCategory,
+  addRecurringRule,
   addTransaction,
   addTransfer,
   deleteAccount,
@@ -11,6 +12,7 @@ import {
   deleteTransaction,
   listAccounts,
   listCategories,
+  listRecurringRules,
   listTransactions,
   updateAccount,
   updateCategory,
@@ -202,6 +204,49 @@ describe('categories', () => {
     expect(await listCategories()).toHaveLength(0);
     const [tx] = await listTransactions();
     expect(tx.categoryId).toBeNull();
+  });
+
+  const plain = { type: 'expense', monthlyCap: null, color: '#f97316' } as const;
+
+  test('a category can sit inside a general one and have an icon', async () => {
+    const food = await addCategory({ ...plain, name: 'Food', icon: 'food' });
+    await addCategory({ ...plain, name: 'Groceries', parentId: food });
+    const [f, g] = await listCategories();
+    expect(f).toMatchObject({ parentId: null, icon: 'food' });
+    expect(g).toMatchObject({ parentId: food, icon: null });
+
+    await updateCategory(g.id, { parentId: null });
+    expect((await listCategories())[1].parentId).toBeNull();
+  });
+
+  test('a broken parent link reads as a general category', async () => {
+    const a = await addCategory({ ...plain, name: 'A' });
+    const b = await addCategory({ ...plain, name: 'B', parentId: a });
+    await addCategory({ ...plain, name: 'C', parentId: b }); // three levels deep
+    await addCategory({ ...plain, name: 'D', parentId: 999 }); // missing
+    const self = await addCategory({ ...plain, name: 'E' });
+    await updateCategory(self, { parentId: self });
+    await addCategory({ ...plain, name: 'F', type: 'income', parentId: a }); // other type
+    expect((await listCategories()).map((c) => c.parentId)).toEqual([null, a, null, null, null, null]);
+  });
+
+  test('deleting a general category keeps the ones inside it', async () => {
+    const food = await addCategory({ ...plain, name: 'Food' });
+    await addCategory({ ...plain, name: 'Groceries', parentId: food });
+    await deleteCategory(food);
+    expect(await listCategories()).toMatchObject([{ name: 'Groceries', parentId: null }]);
+    expect((await db.categories.toArray())[0].parentId).toBeNull();
+  });
+
+  test('deleting a category clears it from recurring transactions', async () => {
+    const acct = await addAccount({ name: 'W', type: 'cash', startingBalance: 0 });
+    const food = await addCategory({ ...plain, name: 'Food' });
+    await addRecurringRule({
+      accountId: acct, categoryId: food, amount: -100, note: '', freq: 'monthly', interval: 1,
+      startDate: '2026-01-01', nextRunDate: '2026-01-01', endDate: null,
+    });
+    await deleteCategory(food);
+    expect((await listRecurringRules())[0].categoryId).toBeNull();
   });
 
   test('transactions keep their assigned category id', async () => {

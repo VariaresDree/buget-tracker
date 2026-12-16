@@ -220,4 +220,28 @@ describe('TransactionsScreen', () => {
     expect(screen.getByText('lunch')).toBeInTheDocument();
     expect(screen.getByText('jeepney')).toBeInTheDocument();
   });
+
+  test('logs to a specific category and finds it by its group name', async () => {
+    await unlockVault();
+    await addAccount({ name: 'Wallet', type: 'cash', startingBalance: 0 });
+    const base = { type: 'expense', monthlyCap: null, color: '#f97316' } as const;
+    const food = await addCategory({ ...base, name: 'Food' });
+    const groceries = await addCategory({ ...base, name: 'Groceries', parentId: food });
+    const user = userEvent.setup();
+    await renderApp();
+    await openTab(user, 'Transactions');
+
+    await user.click(await screen.findByRole('button', { name: 'Add transaction' }));
+    await user.type(screen.getByLabelText('Amount'), '150');
+    const select = screen.getByLabelText('Category');
+    expect(within(select).getAllByRole('option').map((o) => o.textContent!.trim())).toEqual([
+      'Uncategorized', 'Food', 'Groceries',
+    ]);
+    await user.selectOptions(select, String(groceries));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect((await listTransactions())[0].categoryId).toBe(groceries);
+    await user.type(await screen.findByRole('searchbox', { name: 'Search' }), 'food');
+    expect(await screen.findByText('Groceries', { selector: 'strong' })).toBeInTheDocument();
+  });
 });

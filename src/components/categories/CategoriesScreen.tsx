@@ -2,10 +2,12 @@ import { useState } from 'react';
 import { Pencil, PieChart, Trash2 } from 'lucide-react';
 import { deleteCategory, type Category } from '../../db/repo';
 import { refreshCategories, useCategories } from '../../hooks/useCategories';
+import { groupCategories } from '../../lib/categoryTree';
 import { formatMoney } from '../../lib/money';
 import { showToast, useAppStore } from '../../store/useAppStore';
 import EmptyState from '../common/EmptyState';
-import StarterPicker from '../onboarding/StarterPicker';
+import CategoryListPicker from '../onboarding/CategoryListPicker';
+import CategoryAvatar from './CategoryAvatar';
 import CategoryForm from './CategoryForm';
 import { useBackClose } from '../../hooks/useBackClose';
 
@@ -20,10 +22,11 @@ export default function CategoriesScreen() {
   useBackClose(mode !== 'list', () => setMode('list'));
 
   async function onDelete(category: Category) {
+    const inside = categories.some((c) => c.parentId === category.id)
+      ? ' The categories inside it stay, on their own.'
+      : '';
     if (
-      !window.confirm(
-        `Delete ${category.name}? Its transactions become uncategorized.`,
-      )
+      !window.confirm(`Delete ${category.name}? Its transactions become uncategorized.${inside}`)
     ) {
       return;
     }
@@ -32,15 +35,16 @@ export default function CategoriesScreen() {
     showToast('Category deleted');
   }
 
+  // Each general category, then the specific ones inside it.
+  const ordered = groupCategories(categories).flatMap((g) => [g.category, ...g.children]);
+
   if (mode === 'add') {
     return <CategoryForm onDone={() => setMode('list')} />;
   }
   if (mode === 'starter') {
-    return <StarterPicker
-        kind="categories"
-        onDone={() => setMode('list')}
-        onBack={() => setMode('list')}
-      />;
+    return (
+      <CategoryListPicker onDone={() => setMode('list')} onBack={() => setMode('list')} />
+    );
   }
   if (typeof mode === 'object') {
     return (
@@ -56,9 +60,14 @@ export default function CategoriesScreen() {
       <div className="screen-head">
         <h2>Categories</h2>
         {categories.length > 0 && (
-          <button className="btn-primary" onClick={() => setMode('add')}>
-            Add category
-          </button>
+          <div className="screen-actions">
+            <button className="btn-primary" onClick={() => setMode('add')}>
+              Add category
+            </button>
+            <button className="secondary" onClick={() => setMode('starter')}>
+              Add from list
+            </button>
+          </div>
         )}
       </div>
       {!loaded ? null : categories.length === 0 ? (
@@ -68,21 +77,15 @@ export default function CategoriesScreen() {
           hint="Add ones like Food, Transport, or Salary — expense categories can carry a monthly budget cap."
           actionLabel="Add category"
           onAction={() => setMode('add')}
-          secondaryLabel="Use a starter set"
+          secondaryLabel="Add from list"
           onSecondary={() => setMode('starter')}
         />
       ) : (
         <ul className="card-list">
-          {categories.map((category) => (
-            <li key={category.id}>
+          {ordered.map((category) => (
+            <li key={category.id} className={category.parentId === null ? undefined : 'sub-row'}>
               <div className="row-lead">
-                <span
-                  className="row-avatar"
-                  aria-hidden="true"
-                  style={{ background: `${category.color}22`, color: category.color }}
-                >
-                  <PieChart size={20} strokeWidth={1.75} />
-                </span>
+                <CategoryAvatar category={category} categories={categories} />
                 <div className="row-main">
                   <strong>{category.name}</strong>
                   <span className="muted">

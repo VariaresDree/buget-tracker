@@ -2,8 +2,9 @@ import { useState, type FormEvent } from 'react';
 import { useBusy } from '../../hooks/useBusy';
 import type { CategoryType } from '../../db/db';
 import { addCategory, updateCategory, type Category } from '../../db/repo';
-import { refreshCategories } from '../../hooks/useCategories';
+import { refreshCategories, useCategories } from '../../hooks/useCategories';
 import { parseAmountInput } from '../../lib/money';
+import { CATEGORY_ICONS, categoryIcon } from './categoryIcons';
 import { PRESET_COLORS } from './presetColors';
 import FormHeader from '../common/FormHeader';
 import FieldError, { useFieldError } from '../common/FieldError';
@@ -23,8 +24,26 @@ export default function CategoryForm({ category, onDone }: Props) {
     category?.monthlyCap != null ? (category.monthlyCap / 100).toFixed(2) : '',
   );
   const [color, setColor] = useState(category?.color ?? DEFAULT_COLOR);
+  const [parentId, setParentId] = useState<number | null>(category?.parentId ?? null);
+  const [icon, setIcon] = useState<string | null>(category?.icon ?? null);
+  const categories = useCategories();
+  const isGroup = category !== undefined && categories.some((c) => c.parentId === category.id);
+  const generals = categories.filter(
+    (c) => c.parentId === null && c.type === type && c.id !== category?.id,
+  );
   const { error, fail, invalid } = useFieldError();
   const [busy, run] = useBusy();
+
+  function changeType(next: CategoryType) {
+    setType(next);
+    setParentId(null); // a group only holds categories of its own type
+  }
+
+  function changeParent(value: string) {
+    const parent = generals.find((c) => String(c.id) === value);
+    setParentId(parent?.id ?? null);
+    if (parent && !category) setColor(parent.color); // new ones start out matching
+  }
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -46,9 +65,9 @@ export default function CategoryForm({ category, onDone }: Props) {
       }
     }
     if (category) {
-      await updateCategory(category.id, { name: trimmedName, type, monthlyCap, color });
+      await updateCategory(category.id, { name: trimmedName, type, monthlyCap, color, parentId, icon });
     } else {
-      await addCategory({ name: trimmedName, type, monthlyCap, color });
+      await addCategory({ name: trimmedName, type, monthlyCap, color, parentId, icon });
     }
     await refreshCategories();
     showToast(category ? 'Category updated' : 'Category saved');
@@ -71,7 +90,8 @@ export default function CategoryForm({ category, onDone }: Props) {
             type="radio"
             name="category-type"
             checked={type === 'expense'}
-            onChange={() => setType('expense')}
+            disabled={isGroup}
+            onChange={() => changeType('expense')}
           />
           Expense
         </label>
@@ -80,11 +100,32 @@ export default function CategoryForm({ category, onDone }: Props) {
             type="radio"
             name="category-type"
             checked={type === 'income'}
-            onChange={() => setType('income')}
+            disabled={isGroup}
+            onChange={() => changeType('income')}
           />
           Income
         </label>
       </fieldset>
+      <label htmlFor="category-parent">Inside</label>
+      <select
+        id="category-parent"
+        aria-describedby="category-parent-hint"
+        value={parentId ?? ''}
+        disabled={isGroup}
+        onChange={(e) => changeParent(e.target.value)}
+      >
+        <option value="">None (general category)</option>
+        {generals.map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.name}
+          </option>
+        ))}
+      </select>
+      <p className="helper-text" id="category-parent-hint">
+        {isGroup
+          ? 'This one has categories inside it, so it stays general and keeps its type.'
+          : 'Put a specific category, like Groceries, inside a general one, like Food.'}
+      </p>
       {type === 'expense' && (
         <>
           <label htmlFor="category-cap">Monthly cap</label>
@@ -96,6 +137,9 @@ export default function CategoryForm({ category, onDone }: Props) {
             onChange={(e) => setCapInput(e.target.value)}
           />
           <FieldError error={error} field="category-cap" />
+          {parentId === null && (
+            <p className="helper-text">Counts spending in the categories inside it too.</p>
+          )}
         </>
       )}
       <label htmlFor="category-color">Color</label>
@@ -118,6 +162,26 @@ export default function CategoryForm({ category, onDone }: Props) {
         value={color}
         onChange={(e) => setColor(e.target.value)}
       />
+      <fieldset className="icon-picker">
+        <legend>Icon</legend>
+        <div className="swatch-row">
+          {[null, ...Object.keys(CATEGORY_ICONS)].map((key) => {
+            const Icon = categoryIcon({ icon: key }, generals.find((c) => c.id === parentId));
+            return (
+              <button
+                key={key ?? 'default'}
+                type="button"
+                className={key === icon ? 'icon-choice selected' : 'icon-choice'}
+                aria-label={key ?? (parentId === null ? 'Default icon' : 'Same as group')}
+                aria-pressed={key === icon}
+                onClick={() => setIcon(key)}
+              >
+                <Icon size={20} strokeWidth={1.75} aria-hidden="true" />
+              </button>
+            );
+          })}
+        </div>
+      </fieldset>
       <div className="form-actions">
         <button type="button" className="secondary" onClick={onDone}>
           Cancel

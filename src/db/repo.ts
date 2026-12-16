@@ -137,6 +137,9 @@ export interface Category {
   monthlyCap: number | null;
   color: string;
   archived: boolean;
+  /** The general category this one sits inside; null = it is a general one. */
+  parentId: number | null;
+  icon: string | null;
 }
 
 export interface NewCategory {
@@ -144,6 +147,8 @@ export interface NewCategory {
   type: CategoryType;
   monthlyCap: number | null;
   color: string;
+  parentId?: number | null;
+  icon?: string | null;
 }
 
 export async function addCategory(input: NewCategory): Promise<number> {
@@ -155,6 +160,8 @@ export async function addCategory(input: NewCategory): Promise<number> {
       input.monthlyCap === null ? null : await encryptField(key, String(input.monthlyCap)),
     color: input.color,
     archived: false,
+    parentId: input.parentId ?? null,
+    icon: input.icon ?? null,
   });
 }
 
@@ -167,6 +174,8 @@ export async function updateCategory(
   if (patch.name !== undefined) changes.name = patch.name;
   if (patch.type !== undefined) changes.type = patch.type;
   if (patch.color !== undefined) changes.color = patch.color;
+  if (patch.parentId !== undefined) changes.parentId = patch.parentId;
+  if (patch.icon !== undefined) changes.icon = patch.icon;
   if (patch.monthlyCap !== undefined) {
     changes.monthlyCapEnc =
       patch.monthlyCap === null ? null : await encryptField(key, String(patch.monthlyCap));
@@ -174,18 +183,34 @@ export async function updateCategory(
   await db.categories.update(id, changes);
 }
 
-/** Deletes the category; its transactions become uncategorized. */
+/**
+ * Deletes the category. Its transactions and recurring rules become
+ * uncategorized; categories inside it stay, as general ones.
+ */
 export async function deleteCategory(id: number): Promise<void> {
   getSessionKey();
-  await db.transaction('rw', db.categories, db.transactions, async () => {
+  await db.transaction('rw', db.categories, db.transactions, db.recurringRules, async () => {
     await db.transactions.where('categoryId').equals(id).modify({ categoryId: null });
+    await db.recurringRules.filter((r) => r.categoryId === id).modify({ categoryId: null });
+    await db.categories.filter((c) => c.parentId === id).modify({ parentId: null });
     await db.categories.delete(id);
   });
+}
+
+/**
+ * Only a general category of the same type can hold others. Anything else (a
+ * deleted parent, a loop, a third level) reads as "no parent", so every screen
+ * can rely on exactly two levels.
+ */
+function validParentId(row: CategoryRow, byId: Map<number | undefined, CategoryRow>): number | null {
+  const parent = row.parentId == null ? undefined : byId.get(row.parentId);
+  return parent && parent.parentId == null && parent.type === row.type ? parent.id! : null;
 }
 
 export async function listCategories(): Promise<Category[]> {
   const key = getSessionKey();
   const rows = await db.categories.toArray();
+  const byId = new Map(rows.map((row) => [row.id, row]));
   const categories = await Promise.all(
     rows.map(async (row) => ({
       id: row.id!,
@@ -195,6 +220,8 @@ export async function listCategories(): Promise<Category[]> {
         row.monthlyCapEnc === null ? null : Number(await decryptField(key, row.monthlyCapEnc)),
       color: row.color,
       archived: row.archived,
+      parentId: validParentId(row, byId),
+      icon: row.icon ?? null,
     })),
   );
   return categories.sort((a, b) => a.name.localeCompare(b.name));

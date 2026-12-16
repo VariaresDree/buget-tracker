@@ -9,6 +9,7 @@ import {
 import { useCategories } from '../../hooks/useCategories';
 import { todayISO } from '../../lib/dates';
 import { parseAmountInput } from '../../lib/money';
+import CategoryOptions from '../categories/CategoryOptions';
 import FormHeader from '../common/FormHeader';
 import FieldError, { useFieldError } from '../common/FieldError';
 import { showToast } from '../../store/useAppStore';
@@ -33,8 +34,6 @@ export default function TransactionForm({ accounts, tx, onDone }: Props) {
   const [note, setNote] = useState(tx?.note ?? '');
   const { error, fail, invalid } = useFieldError();
   const [busy, run] = useBusy();
-
-  const categoryOptions = categories.filter((c) => c.type === kind && !c.archived);
 
   function switchKind(next: 'expense' | 'income') {
     setKind(next);
@@ -121,12 +120,7 @@ export default function TransactionForm({ accounts, tx, onDone }: Props) {
           setCategoryId(e.target.value === 'none' ? 'none' : Number(e.target.value))
         }
       >
-        <option value="none">Uncategorized</option>
-        {categoryOptions.map((c) => (
-          <option key={c.id} value={c.id}>
-            {c.name}
-          </option>
-        ))}
+        <CategoryOptions categories={categories} type={kind} />
       </select>
       <label htmlFor="tx-date">Date</label>
       <input

@@ -5,6 +5,7 @@ import { addRecurringRule, type Account } from '../../db/repo';
 import { useCategories } from '../../hooks/useCategories';
 import { todayISO } from '../../lib/dates';
 import { parseAmountInput } from '../../lib/money';
+import CategoryOptions from '../categories/CategoryOptions';
 import FormHeader from '../common/FormHeader';
 import FieldError, { useFieldError } from '../common/FieldError';
 import { showToast } from '../../store/useAppStore';
@@ -27,8 +28,6 @@ export default function RecurringForm({ accounts, onDone }: Props) {
   const [endDate, setEndDate] = useState('');
   const { error, fail, invalid } = useFieldError();
   const [busy, run] = useBusy();
-
-  const categoryOptions = categories.filter((c) => c.type === kind && !c.archived);
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -86,8 +85,7 @@ export default function RecurringForm({ accounts, onDone }: Props) {
         value={categoryId === 'none' ? 'none' : String(categoryId)}
         onChange={(e) => setCategoryId(e.target.value === 'none' ? 'none' : Number(e.target.value))}
       >
-        <option value="none">Uncategorized</option>
-        {categoryOptions.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        <CategoryOptions categories={categories} type={kind} />
       </select>
 
       <label htmlFor="r-note">Note</label>

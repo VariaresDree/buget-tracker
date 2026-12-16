@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { formatMoney } from '../../lib/money';
 
 interface Props {
@@ -8,9 +9,13 @@ interface Props {
   remaining: number | null;
   over: boolean;
   symbol: string;
+  /** Rows for the specific categories inside this one. */
+  children?: ReactNode;
 }
 
-export default function BudgetBar({ name, color, spent, cap, remaining, over, symbol }: Props) {
+export default function BudgetBar({
+  name, color, spent, cap, remaining, over, symbol, children,
+}: Props) {
   const pct = cap === null || cap === 0 ? 0 : Math.min(100, (spent / cap) * 100);
 
   return (
@@ -52,8 +57,9 @@ export default function BudgetBar({ name, color, spent, cap, remaining, over, sy
           </span>
         </>
       ) : (
-        <span className="muted">No cap</span>
+        <span className="muted no-cap">No cap</span>
       )}
+      {children}
     </li>
   );
 }

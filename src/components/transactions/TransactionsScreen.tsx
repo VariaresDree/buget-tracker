@@ -7,6 +7,7 @@ import { formatDay, formatMonth, monthOf } from '../../lib/dates';
 import { formatMoney } from '../../lib/money';
 import { matchesQuery } from '../../lib/search';
 import { showToast, useAppStore } from '../../store/useAppStore';
+import CategoryAvatar from '../categories/CategoryAvatar';
 import EmptyState from '../common/EmptyState';
 import TransactionForm from './TransactionForm';
 import TransferForm from './TransferForm';
@@ -58,11 +59,14 @@ export default function TransactionsScreen() {
     [accounts],
   );
 
+  // Includes the group's name, so searching "food" also finds Groceries.
   const categoryName = useCallback(
-    (tx: Transaction) =>
-      tx.transferGroupId
-        ? 'Transfer'
-        : (categories.find((c) => c.id === tx.categoryId)?.name ?? ''),
+    (tx: Transaction) => {
+      if (tx.transferGroupId) return 'Transfer';
+      const category = categories.find((c) => c.id === tx.categoryId);
+      const group = categories.find((c) => c.id === category?.parentId);
+      return [group?.name, category?.name].filter(Boolean).join(' ');
+    },
     [categories],
   );
 
@@ -217,21 +221,13 @@ export default function TransactionsScreen() {
                 return (
                   <li key={tx.id}>
                     <div className="row-lead">
-                      <span
-                        className="row-avatar"
-                        aria-hidden="true"
-                        style={
-                          category
-                            ? { background: `${category.color}22`, color: category.color }
-                            : undefined
-                        }
-                      >
-                        {isTransfer ? (
+                      {isTransfer ? (
+                        <span className="row-avatar" aria-hidden="true">
                           <ArrowLeftRight size={20} strokeWidth={1.75} />
-                        ) : (
-                          <Receipt size={20} strokeWidth={1.75} />
-                        )}
-                      </span>
+                        </span>
+                      ) : (
+                        <CategoryAvatar category={category} categories={categories} />
+                      )}
                       <div className="row-main">
                         <strong>
                           {isTransfer

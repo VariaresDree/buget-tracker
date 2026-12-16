@@ -34,6 +34,9 @@ export interface CategoryRow {
   monthlyCapEnc: Envelope | null; // null = no cap
   color: string;
   archived: boolean;
+  // Both absent on rows written before categories could be grouped.
+  parentId?: number | null; // the general category this one sits inside
+  icon?: string | null; // key into CATEGORY_ICONS
 }
 
 export interface TransactionRow {

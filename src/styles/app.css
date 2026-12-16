@@ -522,6 +522,11 @@ button.danger {
   flex: 1;
 }
 
+/* A specific category, set in under its general one */
+.card-list .sub-row {
+  margin-left: var(--sp-5);
+}
+
 /* Coloured leading avatar */
 .row-avatar {
   width: 40px;
@@ -757,7 +762,34 @@ button.danger {
   transition: transform var(--dur-slow) var(--ease-out);
 }
 
-.budget-row.over strong {
+/* Specific categories inside a general budget row */
+.budget-sub {
+  list-style: none;
+  margin: var(--sp-1) 0 0;
+  padding: var(--sp-3) 0 0 var(--sp-4);
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.budget-list .budget-sub li {
+  background: none;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  gap: var(--sp-1);
+}
+
+.budget-sub .budget-row-top {
+  font-size: var(--fs-label);
+}
+
+.budget-sub .no-cap {
+  display: none;
+}
+
+.budget-row.over > .budget-row-top strong {
   color: var(--danger);
 }
 
@@ -907,6 +939,34 @@ button.danger {
 .swatch.selected::after {
   border-color: var(--text);
   box-shadow: 0 0 0 2px var(--surface) inset;
+}
+
+/* Icon choices in the category form */
+.icon-picker {
+  border: none;
+  margin: 0;
+  padding: 0;
+}
+
+.icon-picker legend {
+  color: var(--text-dim);
+  font-size: var(--fs-label);
+  font-weight: 500;
+  padding: 0 0 var(--sp-2);
+}
+
+.icon-choice {
+  width: var(--tap);
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.icon-choice.selected {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
 }
 
 input[type='color'] {
@@ -1207,6 +1267,10 @@ input[type='color'] {
     align-items: start;
   }
 
+  .sticky-actions {
+    bottom: 0;
+  }
+
   .budget-list {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -1245,6 +1309,7 @@ input[type='color'] {
 }
 
 .starter-row {
+  color: var(--text);
   display: flex;
   align-items: center;
   gap: var(--sp-3);
@@ -1252,6 +1317,50 @@ input[type='color'] {
   min-height: var(--tap);
   padding: var(--sp-2) var(--sp-4);
   cursor: pointer;
+}
+
+.starter-list .starter-group {
+  display: block;
+}
+
+.starter-group-head {
+  display: flex;
+  align-items: center;
+  padding-right: var(--sp-2);
+}
+
+.starter-group .icon-btn svg {
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.starter-group .icon-btn.open svg {
+  transform: rotate(180deg);
+}
+
+.starter-items {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 var(--sp-2) var(--sp-5);
+  border-top: 1px solid var(--border);
+}
+
+.card-list .starter-items li {
+  display: block;
+  padding: 0;
+  border: none;
+  background: none;
+}
+
+/* A long list: keep the buttons in reach, above the tab bar. */
+.sticky-actions {
+  position: sticky;
+  bottom: calc(56px + env(safe-area-inset-bottom));
+  background: var(--bg);
+  padding: var(--sp-3) 0;
+}
+
+.onboarding .sticky-actions {
+  bottom: 0;
 }
 
 .starter-row input[type='checkbox'] {

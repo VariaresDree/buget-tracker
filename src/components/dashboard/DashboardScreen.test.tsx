@@ -105,6 +105,34 @@ describe('DashboardScreen', () => {
     expect(within(budgets).queryByText('Idle')).not.toBeInTheDocument();
   });
 
+  test('a general category counts what is inside it, once', async () => {
+    await unlockVault();
+    const acct = await addAccount({ name: 'Wallet', type: 'cash', startingBalance: 0 });
+    const base = { type: 'expense', monthlyCap: null, color: '#f97316' } as const;
+    const food = await addCategory({ ...base, name: 'Food', monthlyCap: 600000 });
+    const groceries = await addCategory({ ...base, name: 'Groceries', parentId: food });
+    await addTransaction({ date: todayISO(), accountId: acct, amount: -10000, categoryId: food });
+    await addTransaction({ date: todayISO(), accountId: acct, amount: -290000, categoryId: groceries });
+    // Left behind by a category deleted before this was handled.
+    await addTransaction({ date: todayISO(), accountId: acct, amount: -5000, categoryId: 999 });
+    await renderApp();
+
+    const budgets = await screen.findByRole('list', { name: 'Budgets' });
+    const foodRow = within(budgets).getByText('Food').closest('li')!;
+    expect(within(foodRow).getByText('₱3,000.00')).toBeInTheDocument();
+    expect(within(foodRow).getByText('₱3,000.00 left')).toBeInTheDocument();
+    const inside = within(foodRow).getByRole('list', { name: 'Inside Food' });
+    expect(within(inside).getByText('₱2,900.00')).toBeInTheDocument();
+    const other = within(inside).getByText('Other Food').closest('li')!;
+    expect(within(other).getByText('₱100.00')).toBeInTheDocument();
+    const lost = within(budgets).getByText('Uncategorized').closest('li')!;
+    expect(within(lost).getByText('₱50.00')).toBeInTheDocument();
+
+    const legend = await screen.findByRole('list', { name: 'Category spend legend' });
+    expect(within(legend).queryByText('Groceries')).not.toBeInTheDocument();
+    expect(within(legend).getByText('₱3,000.00')).toBeInTheDocument();
+  });
+
   test('navigates to the previous month', async () => {
     await unlockVault();
     const acct = await addAccount({ name: 'Wallet', type: 'cash', startingBalance: 0 });
