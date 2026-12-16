@@ -1,6 +1,6 @@
 # Daily tracker and general/specific categories: design
 
-Status: waiting for approval. Date: 2026-12-17.
+Status: approved 2026-12-17. Date: 2026-12-17.
 
 Items marked **(my call)** were decided by Claude, not by the owner.
 
