@@ -1101,6 +1101,229 @@ input[type='color'] {
 }
 
 /* ============================================================
+   Daily tracker
+   ============================================================ */
+
+.segmented {
+  display: inline-flex;
+  flex: none;
+  background: var(--surface-2);
+  border-radius: var(--r-md);
+}
+
+.segmented button {
+  background: none;
+  color: var(--text-dim);
+  font-size: var(--fs-label);
+  padding: 0 var(--sp-3);
+}
+
+.segmented button[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+.tracker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: var(--sp-5) 0 var(--sp-3);
+}
+
+.tracker-head .section-title {
+  margin: 0;
+}
+
+.tracker-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.tracker h4,
+.tracker p {
+  margin: 0;
+}
+
+.tracker h4 {
+  font-size: var(--fs-label);
+  font-weight: 500;
+  color: var(--text-dim);
+}
+
+.tracker-amount {
+  font-size: var(--fs-title);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.tracker-amount .muted {
+  font-weight: 500;
+}
+
+.tracker-nav {
+  justify-content: space-between;
+  margin: var(--sp-2) calc(var(--sp-3) * -1) 0;
+}
+
+.day-bars {
+  --axis: 24px;
+  position: relative;
+  display: flex;
+  height: 176px;
+}
+
+/* Each column is one full-height button, so a short bar is as easy to tap. */
+.day-col {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  background: none;
+  border-radius: var(--r-sm);
+}
+
+.day-col:hover {
+  background: var(--surface-2);
+}
+
+.day-col[aria-pressed='true'] {
+  background: var(--surface-2);
+}
+
+.day-col:active:not(:disabled) {
+  transform: none;
+}
+
+.day-plot {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.day-bar {
+  width: 56%;
+  flex: none;
+  border-radius: 3px 3px 0 0;
+  background: var(--accent);
+}
+
+.month .day-bar {
+  width: 72%;
+}
+
+.day-bar.received {
+  background: var(--income);
+}
+
+.day-bar.over {
+  background: var(--danger);
+}
+
+.day-value,
+.day-name {
+  font-size: var(--fs-caption);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Amounts stay readable where the budget line passes behind them. */
+.day-value {
+  position: relative;
+  z-index: 1;
+  padding: 0 2px;
+  background: var(--surface);
+  border-radius: var(--r-sm);
+}
+
+.day-col[aria-pressed='true'] .day-value,
+.day-col:hover .day-value {
+  background: var(--surface-2);
+}
+
+.day-name {
+  height: var(--axis);
+  line-height: var(--axis);
+  color: var(--text-dim);
+}
+
+/* Month labels are wider than their column. */
+.month .day-name {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+
+.day-col[aria-pressed='true'] .day-name {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.day-limit {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 2px dashed var(--text-dim);
+  pointer-events: none;
+}
+
+.tracker-summary {
+  padding-top: var(--sp-2);
+}
+
+.tracker-budget {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+}
+
+.limit-key {
+  display: inline-block;
+  width: 18px;
+  margin-right: var(--sp-1);
+  vertical-align: middle;
+  border-top: 2px dashed var(--text-dim);
+}
+
+.daily-budget-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  max-width: 480px;
+  margin-top: var(--sp-3);
+}
+
+.day-rows {
+  list-style: none;
+  margin: var(--sp-3) 0 0;
+  padding: var(--sp-3) 0 0;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.day-rows li {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.day-rows .row-main {
+  flex: 1;
+}
+
+/* ============================================================
    Import
    ============================================================ */
 
@@ -1271,9 +1494,8 @@ input[type='color'] {
     bottom: 0;
   }
 
-  .budget-list {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
+  .day-bars {
+    height: 220px;
   }
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { formatMoney, parseAmountInput } from './money';
+import { formatCompact, formatMoney, parseAmountInput } from './money';
 
 describe('formatMoney', () => {
   test('formats minor units with symbol and thousands separators', () => {
@@ -35,5 +35,13 @@ describe('parseAmountInput', () => {
     expect(parseAmountInput('abc')).toBeNull();
     expect(parseAmountInput('12.345')).toBeNull();
     expect(parseAmountInput('1,23.45')).toBeNull();
+  });
+});
+
+describe('formatCompact', () => {
+  test('whole units below a thousand, then shortened', () => {
+    expect(formatCompact(65050)).toBe('651');
+    expect(formatCompact(125000)).toBe('1.3K');
+    expect(formatCompact(3000000)).toBe('30K');
   });
 });

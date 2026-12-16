@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { addMonths, daysInMonth, formatDay, formatMonth, monthOf, todayISO } from './dates';
+import { addDays, addMonths, daysInMonth, formatDay, formatMonth, monthDates, monthOf, todayISO, weekDates } from './dates';
 
 describe('todayISO', () => {
   test('returns the local date as YYYY-MM-DD', () => {
@@ -55,5 +55,30 @@ describe('formatDay', () => {
     expect(sameYear).toMatch(/3/);
     expect(sameYear).not.toMatch(/2026/);
     expect(formatDay('2025-07-03', '2026-07-12')).toMatch(/2025/);
+  });
+});
+
+describe('addDays', () => {
+  test('crosses month and year boundaries', () => {
+    expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
+    expect(addDays('2026-03-01', -1)).toBe('2026-02-28');
+  });
+});
+
+describe('weekDates', () => {
+  test('runs Monday to Sunday, including from a Sunday', () => {
+    const week = weekDates('2026-12-17');
+    expect(week).toHaveLength(7);
+    expect([week[0], week[6]]).toEqual(['2026-12-14', '2026-12-20']);
+    expect(weekDates('2026-12-20')).toEqual(week);
+    expect(weekDates('2026-12-14')).toEqual(week);
+  });
+});
+
+describe('monthDates', () => {
+  test('lists every day of the month', () => {
+    const days = monthDates('2026-02');
+    expect(days).toHaveLength(28);
+    expect([days[0], days[27]]).toEqual(['2026-02-01', '2026-02-28']);
   });
 });

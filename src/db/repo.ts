@@ -521,6 +521,29 @@ export function deleteImportPreset(id: number): Promise<void> {
   return db.importPresets.delete(id);
 }
 
+// --- daily budget ---
+
+/**
+ * The amount each day's spending is measured against; null = none set. Also null
+ * when it can't be decrypted: an app version from before this existed changes the
+ * passphrase without re-encrypting it, and that must never block unlocking.
+ */
+export async function getDailyBudget(): Promise<number | null> {
+  const key = getSessionKey();
+  const row = await db.meta.get('dailyBudget');
+  if (!row) return null;
+  return decryptField(key, row.value as Envelope).then(Number, () => null);
+}
+
+export async function setDailyBudget(amount: number | null): Promise<void> {
+  const key = getSessionKey();
+  if (amount === null) await db.meta.delete('dailyBudget');
+  else await db.meta.put({ key: 'dailyBudget', value: await encryptField(key, String(amount)) });
+  useAppStore.setState({ dailyBudget: amount });
+  // `meta` has no change hook, so tell sync about this one by hand.
+  useAppStore.getState().touchData();
+}
+
 // --- encrypted backup ---
 
 const BACKUP_FORMAT = 'budget-tracker-backup';
@@ -625,6 +648,13 @@ export async function changePassphrase(
     r.amountEnc = await reEncrypt(oldKey, newKey, r.amountEnc);
     r.noteEnc = await reEncrypt(oldKey, newKey, r.noteEnc);
   }
+  const dailyBudget = await db.meta.get('dailyBudget');
+  if (dailyBudget) {
+    // Unreadable (see getDailyBudget)? Leave it; it already reads as "none set".
+    dailyBudget.value = await reEncrypt(oldKey, newKey, dailyBudget.value as Envelope).catch(
+      () => dailyBudget.value,
+    );
+  }
   const newKeycheck = await createKeycheck(newKey);
   const newKdf: KdfParams = { saltB64: toBase64(newSalt), iterations: KDF_ITERATIONS, hash: 'SHA-256' };
 
@@ -638,6 +668,7 @@ export async function changePassphrase(
       await db.recurringRules.bulkPut(rules);
       await db.meta.put({ key: 'kdfParams', value: newKdf });
       await db.meta.put({ key: 'keycheck', value: newKeycheck });
+      if (dailyBudget) await db.meta.put(dailyBudget);
     },
   );
 

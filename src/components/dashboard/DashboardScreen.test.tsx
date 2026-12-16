@@ -24,7 +24,8 @@ describe('DashboardScreen', () => {
 
     // Totals: income 50,000; spent 2,500 + 500 + 700 = 3,700
     expect(await screen.findByText('₱50,000.00')).toBeInTheDocument();
-    expect(screen.getByText('₱3,700.00')).toBeInTheDocument();
+    const spentPill = screen.getByText('Spent', { selector: '.hero-pill *' }).closest('.hero-pill')! as HTMLElement;
+    expect(within(spentPill).getByText('₱3,700.00')).toBeInTheDocument();
 
     // Scope to the budget list — the pie legend repeats category names.
     const budgets = await screen.findByRole('list', { name: 'Budgets' });
@@ -68,7 +69,7 @@ describe('DashboardScreen', () => {
       await screen.findByRole('heading', { name: 'Spending by category' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('heading', { name: 'Spend over time' }),
+      await screen.findByRole('heading', { name: 'Daily tracker' }),
     ).toBeInTheDocument();
 
     const legend = await screen.findByRole('list', { name: 'Category spend legend' });
@@ -79,7 +80,8 @@ describe('DashboardScreen', () => {
   test('charts show empty states when the month has no spend', async () => {
     await unlockVault();
     await renderApp();
-    expect(await screen.findAllByText(/no spending this month/i)).toHaveLength(2);
+    expect(await screen.findByText(/no spending this month/i)).toBeInTheDocument();
+    expect(screen.getByText('Nothing spent on this day.')).toBeInTheDocument();
   });
 
   test('hides categories with no cap and no spending, and prompts to set a budget', async () => {

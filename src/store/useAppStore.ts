@@ -49,6 +49,8 @@ interface AppState {
   /** Decrypted caches; null = not loaded. Wiped on lock. */
   accounts: Account[] | null;
   categories: Category[] | null;
+  /** Minor units; null = none set. Loaded on unlock, wiped on lock. */
+  dailyBudget: number | null;
   activeTab: TabId;
   /** True only right after a fresh setup, so the starter wizard shows once. */
   needsOnboarding: boolean;
@@ -93,6 +95,7 @@ export const useAppStore = create<AppState>()((set) => ({
   settings: DEFAULT_SETTINGS,
   accounts: null,
   categories: null,
+  dailyBudget: null,
   activeTab: 'dashboard',
   needsOnboarding: false,
   lastBackupAt: null,
@@ -166,7 +169,8 @@ export const useAppStore = create<AppState>()((set) => ({
     // import keeps the store→repo dependency one-directional at module load.
     // Edits that never synced before the app last closed are still unsynced.
     const wasDirty = Boolean(await db.meta.get('dirty'));
-    const { runDueRecurring } = await import('../db/repo');
+    const { getDailyBudget, runDueRecurring } = await import('../db/repo');
+    set({ dailyBudget: await getDailyBudget() });
     await runDueRecurring();
     // Rows auto-generated just now are not user edits; don't let them mark the vault dirty.
     if (!wasDirty) await db.meta.delete('dirty');
@@ -191,6 +195,7 @@ export const useAppStore = create<AppState>()((set) => ({
       lockStatus: 'locked',
       accounts: null,
       categories: null,
+      dailyBudget: null,
       syncReplacedEdits: false,
       toast: null,
     });
@@ -269,7 +274,7 @@ export const useAppStore = create<AppState>()((set) => ({
     try {
       const { supabaseGateway } = await import('../sync/gateway');
       const { syncNow } = await import('../sync/vaultSync');
-      const { exportBackup, importBackup } = await import('../db/repo');
+      const { exportBackup, getDailyBudget, importBackup } = await import('../db/repo');
       const { getDeviceId } = await import('../sync/deviceId');
       const kdf = (await db.meta.get('kdfParams'))?.value as KdfParams;
 
@@ -310,6 +315,7 @@ export const useAppStore = create<AppState>()((set) => ({
           syncReplacedEdits: dirty,
           accounts: null,
           categories: null,
+          dailyBudget: await getDailyBudget(),
           settings: (settingsRow?.value as Settings) ?? DEFAULT_SETTINGS,
         });
       }

@@ -6,7 +6,7 @@ import { useCategories } from '../../hooks/useCategories';
 import { computeBalances } from '../../lib/balances';
 import { budgetRows, categorySpend, monthTotals } from '../../lib/budgets';
 import { groupCategories, rollUpSpend } from '../../lib/categoryTree';
-import { cumulativeSpendSeries, pieData } from '../../lib/charts';
+import { pieData } from '../../lib/charts';
 import { addMonths, formatMonth, monthOf, todayISO } from '../../lib/dates';
 import { useAppStore } from '../../store/useAppStore';
 import EmptyState from '../common/EmptyState';
@@ -15,7 +15,7 @@ import BackupNudge from './BackupNudge';
 import BalanceHero from './BalanceHero';
 import BudgetBar from './BudgetBar';
 import CategoryPie from './CategoryPie';
-import SpendLine from './SpendLine';
+import DailyTracker from './DailyTracker';
 
 export default function DashboardScreen() {
   const categories = useCategories();
@@ -65,12 +65,6 @@ export default function DashboardScreen() {
     [accounts, balances],
   );
   const slices = useMemo(() => pieData(categories, rolled), [categories, rolled]);
-  const series = useMemo(() => {
-    const today = todayISO();
-    const throughDay =
-      month === monthOf(today) ? Number(today.slice(8, 10)) : undefined;
-    return cumulativeSpendSeries(transactions ?? [], month, throughDay);
-  }, [transactions, month]);
 
   function barProps({ id, name, color }: Category) {
     const { spent, cap, remaining, over } = rowById.get(id)!;
@@ -111,74 +105,80 @@ export default function DashboardScreen() {
 
       <AccountChips accounts={accounts} balances={balances} symbol={symbol} />
 
-      <h3 className="section-title">Budgets</h3>
-      {!categoriesLoaded || transactions === null ? null : shown.length === 0 &&
-        uncategorized === 0 ? (
-        rowById.size === 0 ? (
-          <EmptyState
-            icon={Target}
-            title="No expense categories yet"
-            hint="Add categories like Food or Transport to track spending against a monthly cap."
-            actionLabel="Add a category"
-            onAction={() => setActiveTab('categories')}
-          />
-        ) : (
-          <EmptyState
-            icon={Target}
-            title="No budgets set yet"
-            hint="Give a category a monthly cap to track your spending against it."
-            actionLabel="Set a budget"
-            onAction={() => setActiveTab('categories')}
-          />
-        )
-      ) : (
-        <ul className="card-list budget-list" aria-label="Budgets">
-          {shown.map(({ category, children }) => (
-            <BudgetBar key={category.id} {...barProps(category)}>
-              {children.length > 0 && (
-                <ul className="budget-sub" aria-label={`Inside ${category.name}`}>
-                  {children.map((c) => (
-                    <BudgetBar key={c.id} {...barProps(c)} />
-                  ))}
-                  {/* Logged to the general category itself, so the lines add up. */}
-                  {(spend.get(category.id) ?? 0) > 0 && (
-                    <BudgetBar
-                      name={`Other ${category.name}`}
-                      color={category.color}
-                      spent={spend.get(category.id)!}
-                      cap={null}
-                      remaining={null}
-                      over={false}
-                      symbol={symbol}
-                    />
-                  )}
-                </ul>
-              )}
-            </BudgetBar>
-          ))}
-          {uncategorized > 0 && (
-            <BudgetBar
-              name="Uncategorized"
-              color="var(--text-dim)"
-              spent={uncategorized}
-              cap={null}
-              remaining={null}
-              over={false}
-              symbol={symbol}
-            />
-          )}
-        </ul>
+      {transactions !== null && (
+        <DailyTracker
+          transactions={transactions}
+          categories={categories}
+          month={month}
+          symbol={symbol}
+        />
       )}
 
       {/* Side by side on wide screens, stacked on phones. */}
       <div className="dashboard-charts">
         <div>
-          <h3 className="section-title">Spending by category</h3>
-          <CategoryPie slices={slices} symbol={symbol} />
+          <h3 className="section-title">Budgets</h3>
+          {!categoriesLoaded || transactions === null ? null : shown.length === 0 &&
+            uncategorized === 0 ? (
+            rowById.size === 0 ? (
+              <EmptyState
+                icon={Target}
+                title="No expense categories yet"
+                hint="Add categories like Food or Transport to track spending against a monthly cap."
+                actionLabel="Add a category"
+                onAction={() => setActiveTab('categories')}
+              />
+            ) : (
+              <EmptyState
+                icon={Target}
+                title="No budgets set yet"
+                hint="Give a category a monthly cap to track your spending against it."
+                actionLabel="Set a budget"
+                onAction={() => setActiveTab('categories')}
+              />
+            )
+          ) : (
+            <ul className="card-list budget-list" aria-label="Budgets">
+              {shown.map(({ category, children }) => (
+                <BudgetBar key={category.id} {...barProps(category)}>
+                  {children.length > 0 && (
+                    <ul className="budget-sub" aria-label={`Inside ${category.name}`}>
+                      {children.map((c) => (
+                        <BudgetBar key={c.id} {...barProps(c)} />
+                      ))}
+                      {/* Logged to the general category itself, so the lines add up. */}
+                      {(spend.get(category.id) ?? 0) > 0 && (
+                        <BudgetBar
+                          name={`Other ${category.name}`}
+                          color={category.color}
+                          spent={spend.get(category.id)!}
+                          cap={null}
+                          remaining={null}
+                          over={false}
+                          symbol={symbol}
+                        />
+                      )}
+                    </ul>
+                  )}
+                </BudgetBar>
+              ))}
+              {uncategorized > 0 && (
+                <BudgetBar
+                  name="Uncategorized"
+                  color="var(--text-dim)"
+                  spent={uncategorized}
+                  cap={null}
+                  remaining={null}
+                  over={false}
+                  symbol={symbol}
+                />
+              )}
+            </ul>
+          )}
         </div>
         <div>
-          <h3 className="section-title">Spend over time</h3>
-          <SpendLine series={series} symbol={symbol} />
+          <h3 className="section-title">Spending by category</h3>
+          <CategoryPie slices={slices} symbol={symbol} />
         </div>
       </div>
     </section>
