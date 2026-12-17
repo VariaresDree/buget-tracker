@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Pause, Play, Repeat, Trash2 } from 'lucide-react';
+import { Pause, Play, Repeat } from 'lucide-react';
 import {
   deleteRecurringRule,
   listRecurringRules,
@@ -12,8 +12,10 @@ import { useAccounts } from '../../hooks/useAccounts';
 import { formatDay } from '../../lib/dates';
 import { formatMoney } from '../../lib/money';
 import { showToast, useAppStore } from '../../store/useAppStore';
+import { useCategories } from '../../hooks/useCategories';
+import CategoryAvatar from '../categories/CategoryAvatar';
 import EmptyState from '../common/EmptyState';
-import RecurringForm from './RecurringForm';
+import RecurringForm, { hasEnded } from './RecurringForm';
 import { useBackClose } from '../../hooks/useBackClose';
 
 const FREQ_LABEL = { daily: 'day', weekly: 'week', monthly: 'month' } as const;
@@ -22,8 +24,9 @@ export default function RecurringScreen() {
   const accounts = useAccounts();
   const symbol = useAppStore((s) => s.settings.currencySymbol);
   const [rules, setRules] = useState<RecurringRule[] | null>(null);
-  const [adding, setAdding] = useState(false);
-  useBackClose(adding, () => setAdding(false));
+  const [form, setForm] = useState<'closed' | 'add' | RecurringRule>('closed');
+  useBackClose(form !== 'closed', () => setForm('closed'));
+  const categories = useCategories();
 
   const reload = useCallback(async () => setRules(await listRecurringRules()), []);
   // A sync can replace the data while this is open.
@@ -41,10 +44,25 @@ export default function RecurringScreen() {
   }
 
   async function onDelete(rule: RecurringRule) {
-    if (!window.confirm(`Delete the recurring "${rule.note || 'transaction'}"?`)) return;
+    if (
+      !window.confirm(`Delete "${titleOf(rule)}"? What it already logged stays.`)
+    ) {
+      return;
+    }
     await deleteRecurringRule(rule.id);
-    await reload();
+    closeForm();
     showToast('Recurring transaction deleted');
+  }
+
+  function closeForm() {
+    setForm('closed');
+    void reload();
+  }
+
+  function titleOf(rule: RecurringRule) {
+    return (
+      rule.note || categories.find((c) => c.id === rule.categoryId)?.name || 'Recurring transaction'
+    );
   }
 
   function cadence(rule: RecurringRule) {
@@ -52,11 +70,14 @@ export default function RecurringScreen() {
     return rule.interval === 1 ? `Every ${unit}` : `Every ${rule.interval} ${unit}s`;
   }
 
-  if (adding) {
+  if (form !== 'closed') {
+    const rule = form === 'add' ? undefined : form;
     return (
       <RecurringForm
         accounts={accounts}
-        onDone={() => { setAdding(false); void reload(); }}
+        rule={rule}
+        onDone={closeForm}
+        onDelete={rule && (() => void onDelete(rule))}
       />
     );
   }
@@ -69,7 +90,7 @@ export default function RecurringScreen() {
           <button
             className="btn-primary"
             disabled={accounts.length === 0}
-            onClick={() => setAdding(true)}
+            onClick={() => setForm('add')}
           >
             Add recurring
           </button>
@@ -85,47 +106,47 @@ export default function RecurringScreen() {
           title="No recurring transactions yet"
           hint="Set up rent, salary, or subscriptions once and they log themselves on schedule."
           actionLabel={accounts.length > 0 ? 'Add recurring' : undefined}
-          onAction={accounts.length > 0 ? () => setAdding(true) : undefined}
+          onAction={accounts.length > 0 ? () => setForm('add') : undefined}
         />
       ) : (
         <ul className="card-list">
           {rules.map((rule) => (
-            <li key={rule.id}>
-              <div className="row-lead">
-                <span className="row-avatar" aria-hidden="true">
-                  <Repeat size={20} strokeWidth={1.75} />
-                </span>
-                <div className="row-main">
-                  <strong>{rule.note || '(no note)'}</strong>
-                  <span className="muted">
-                    {cadence(rule)} · next {formatDay(rule.nextRunDate)}
-                    {!rule.active && ' · '}
-                    {!rule.active && <span className="pill">Paused</span>}
+            <li key={rule.id} className="cat-group">
+              <div className="cat-row">
+                <button type="button" onClick={() => setForm(rule)}>
+                  <CategoryAvatar
+                    category={categories.find((c) => c.id === rule.categoryId)}
+                    categories={categories}
+                  />
+                  <span className="row-main">
+                    <strong>{titleOf(rule)}</strong>
+                    <span className="muted">
+                      {cadence(rule)}
+                      {rule.active && ` · next ${formatDay(rule.nextRunDate)}`}{' '}
+                      {!rule.active && (
+                        <span className="pill">{hasEnded(rule) ? 'Ended' : 'Paused'}</span>
+                      )}
+                    </span>
                   </span>
-                </div>
-              </div>
-              <div className="row-side">
-                <span className={rule.amount >= 0 ? 'amount income' : 'amount'}>
-                  {formatMoney(rule.amount, symbol)}
-                </span>
-                <button
-                  className="icon-btn"
-                  aria-label={`${rule.active ? 'Pause' : 'Resume'} ${rule.note || 'rule'}`}
-                  onClick={() => void togglePause(rule)}
-                >
-                  {rule.active ? (
-                    <Pause size={18} aria-hidden="true" />
-                  ) : (
-                    <Play size={18} aria-hidden="true" />
-                  )}
+                  <span className={rule.amount >= 0 ? 'amount income' : 'amount'}>
+                    {formatMoney(rule.amount, symbol)}
+                  </span>
                 </button>
-                <button
-                  className="icon-btn danger"
-                  aria-label={`Delete ${rule.note || 'rule'}`}
-                  onClick={() => void onDelete(rule)}
-                >
-                  <Trash2 size={18} aria-hidden="true" />
-                </button>
+                {/* An ended one is restarted by moving its end date, in the form. */}
+                {!hasEnded(rule) && (
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label={`${rule.active ? 'Pause' : 'Resume'} ${titleOf(rule)}`}
+                    onClick={() => void togglePause(rule)}
+                  >
+                    {rule.active ? (
+                      <Pause size={18} aria-hidden="true" />
+                    ) : (
+                      <Play size={18} aria-hidden="true" />
+                    )}
+                  </button>
+                )}
               </div>
             </li>
           ))}

@@ -31,5 +31,7 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: './vitest.setup.ts',
     restoreMocks: true,
+    // Deriving a key takes real time (600k iterations), more so on a busy machine.
+    testTimeout: 15_000,
   },
 });
