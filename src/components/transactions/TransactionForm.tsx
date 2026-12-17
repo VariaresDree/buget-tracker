@@ -59,6 +59,10 @@ export default function TransactionForm({ accounts, tx, onDone, onDelete }: Prop
       fail('tx-amount', 'Enter an amount greater than zero.');
       return;
     }
+    if (date === '') {
+      fail('tx-date', 'Choose a date.');
+      return;
+    }
     const amount = kind === 'expense' ? -parsed : parsed;
     const finalCategoryId = categoryId === 'none' ? null : categoryId;
     if (tx) {
@@ -126,11 +130,12 @@ export default function TransactionForm({ accounts, tx, onDone, onDelete }: Prop
       </select>
       <label htmlFor="tx-date">Date</label>
       <input
-        id="tx-date"
+        id="tx-date" {...invalid('tx-date')}
         type="date"
         value={date}
         onChange={(e) => setDate(e.target.value)}
       />
+      <FieldError error={error} field="tx-date" />
       <label htmlFor="tx-note">Note</label>
       <input
         id="tx-note"

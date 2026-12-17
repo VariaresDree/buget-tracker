@@ -13,6 +13,7 @@ import { requestPersistentStorage } from '../lib/persistence';
 // Type-only import: repo.ts imports getSessionKey from this module at runtime,
 // so the runtime dependency must stay one-directional (repo → store).
 import type { Account, Category } from '../db/repo';
+import type { RemoteVault } from '../sync/vaultSync';
 
 export interface Settings {
   currencyCode: string;
@@ -30,7 +31,8 @@ export const DEFAULT_SETTINGS: Settings = {
 
 export type LockStatus = 'loading' | 'uninitialized' | 'locked' | 'unlocked';
 
-export type SyncStatus = 'idle' | 'syncing' | 'error';
+/** 'passphrase' = the synced data is locked with a different passphrase. */
+export type SyncStatus = 'idle' | 'syncing' | 'error' | 'passphrase';
 
 export type TabId =
   | 'dashboard'
@@ -87,6 +89,8 @@ interface AppState {
   refreshSyncEmail: () => Promise<void>;
   runSync: () => Promise<void>;
   restoreFromSync: (email: string, password: string, passphrase: string) => Promise<void>;
+  /** Replace this device's data with the synced data; rejects on a wrong passphrase. */
+  openSyncedVault: (passphrase: string) => Promise<void>;
 }
 
 export const useAppStore = create<AppState>()((set) => ({
@@ -170,7 +174,12 @@ export const useAppStore = create<AppState>()((set) => ({
     // Edits that never synced before the app last closed are still unsynced.
     const wasDirty = Boolean(await db.meta.get('dirty'));
     const { getDailyBudget, runDueRecurring } = await import('../db/repo');
-    set({ dailyBudget: await getDailyBudget() });
+    // The user can lock again while this is still running; then just stop.
+    const lockedAgain = () => useAppStore.getState().sessionKey !== key;
+    if (lockedAgain()) return true;
+    const dailyBudget = await getDailyBudget();
+    if (lockedAgain()) return true;
+    set({ dailyBudget });
     await runDueRecurring();
     // Rows auto-generated just now are not user edits; don't let them mark the vault dirty.
     if (!wasDirty) await db.meta.delete('dirty');
@@ -235,6 +244,8 @@ export const useAppStore = create<AppState>()((set) => ({
     const settings = { ...useAppStore.getState().settings, ...patch };
     await db.meta.put({ key: 'settings', value: settings });
     set({ settings });
+    // `meta` has no change hook, so tell sync about this one by hand.
+    useAppStore.getState().touchData();
   },
 
   touchData() {
@@ -271,24 +282,41 @@ export const useAppStore = create<AppState>()((set) => ({
     if (state.syncStatus === 'syncing') return;
 
     set({ syncStatus: 'syncing' });
+    const kdf = (await db.meta.get('kdfParams'))?.value as KdfParams;
+    let remote: RemoteVault | null = null;
     try {
       const { supabaseGateway } = await import('../sync/gateway');
       const { syncNow } = await import('../sync/vaultSync');
       const { exportBackup, getDailyBudget, importBackup } = await import('../db/repo');
       const { getDeviceId } = await import('../sync/deviceId');
-      const kdf = (await db.meta.get('kdfParams'))?.value as KdfParams;
 
+      // The edits a sync covers are those made before it copied the data. Any
+      // made while it runs must still count as unsynced afterwards.
+      let coveredEpoch = useAppStore.getState().dataEpoch;
+      const gateway = supabaseGateway();
       const dirty = useAppStore.getState().dataEpoch !== useAppStore.getState().lastSyncedEpoch;
       let safetyJson: string | null = null;
       const result = await syncNow({
-        gateway: supabaseGateway(),
+        gateway: {
+          ...gateway,
+          fetch: async () => {
+            remote = await gateway.fetch();
+            return remote;
+          },
+        },
         sessionKey: state.sessionKey,
         kdf,
         deviceId: getDeviceId(),
         localVersion: useAppStore.getState().syncVersion,
         dirty,
-        exportBackup,
-        importBackup,
+        exportBackup: () => {
+          coveredEpoch = useAppStore.getState().dataEpoch;
+          return exportBackup();
+        },
+        importBackup: async (json) => {
+          await importBackup(json);
+          coveredEpoch = useAppStore.getState().dataEpoch;
+        },
         // Held in memory: the pull's import replaces the whole meta table, so
         // the snapshot is written after it (below), not before.
         saveSafetyBackup: (json) => {
@@ -296,12 +324,11 @@ export const useAppStore = create<AppState>()((set) => ({
         },
         onVersion: async (version) => {
           await db.meta.put({ key: 'sync', value: { version } });
-          await db.meta.delete('dirty');
-          set({
-            syncVersion: version,
-            lastSyncedEpoch: useAppStore.getState().dataEpoch,
-            dirtyMarked: false,
-          });
+          set({ syncVersion: version, lastSyncedEpoch: coveredEpoch });
+          if (useAppStore.getState().dataEpoch === coveredEpoch) {
+            set({ dirtyMarked: false });
+            await db.meta.delete('dirty');
+          }
         },
       });
 
@@ -321,29 +348,50 @@ export const useAppStore = create<AppState>()((set) => ({
       }
       set({ syncStatus: 'idle', lastSyncedAt: Date.now() });
     } catch {
-      set({ syncStatus: 'error' });
+      // Another passphrase (changed elsewhere, or a device set up on its own)
+      // will fail every time, so it needs the user rather than a retry.
+      // Only when there is something to bring in: after changing the passphrase
+      // here, the server differs too, until the upload gets through.
+      const incoming = remote as RemoteVault | null; // set inside the callback above
+      const locked =
+        incoming !== null &&
+        incoming.version > useAppStore.getState().syncVersion &&
+        incoming.kdf.saltB64 !== kdf.saltB64;
+      set({ syncStatus: locked ? 'passphrase' : 'error' });
     }
   },
 
   async restoreFromSync(email, password, passphrase) {
     const { signIn } = await import('../sync/auth');
+    await signIn(email, password);
+    await useAppStore.getState().openSyncedVault(passphrase);
+  },
+
+  async openSyncedVault(passphrase) {
     const { supabaseGateway } = await import('../sync/gateway');
     const { decryptVault } = await import('../sync/vaultCrypto');
-    const { deriveKey } = await import('../crypto/keys');
-    const { fromBase64 } = await import('../crypto/envelope');
-    const { importBackup } = await import('../db/repo');
+    const { exportBackup, importBackup } = await import('../db/repo');
 
-    await signIn(email, password);
     const remote = await supabaseGateway().fetch();
     if (!remote) throw new Error('No synced vault found for this account.');
 
     // Derive the key from the *remote* kdf so a fresh device can decrypt.
     const key = await deriveKey(passphrase, fromBase64(remote.kdf.saltB64), remote.kdf.iterations);
     const json = await decryptVault(key, remote.ciphertext); // throws on wrong passphrase
+
+    // Keep what this device had, if anything, restorable from Settings.
+    const hadVault = Boolean(await db.meta.get('kdfParams'));
+    const snapshot = hadVault ? await exportBackup() : null;
     await importBackup(json);
     await db.meta.put({ key: 'sync', value: { version: remote.version } });
+    await db.meta.delete('dirty');
+    if (snapshot !== null) {
+      await db.meta.put({ key: 'sync-safety', value: { json: snapshot, at: Date.now() } });
+    }
 
     // Boot into the restored vault.
+    useAppStore.getState().lockNow();
+    set({ syncStatus: 'idle' });
     await useAppStore.getState().init();
     await useAppStore.getState().unlock(passphrase);
   },

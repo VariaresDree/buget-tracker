@@ -142,6 +142,10 @@ export function useImport() {
     setStep('done');
   }
 
+  function backToMap() {
+    setStep('map');
+  }
+
   function reset() {
     setMap(null);
     setPreview([]);
@@ -154,6 +158,6 @@ export function useImport() {
   return {
     step, map, preview, result, includedCount,
     loadFile, patchMap, setMappingField, setEncoding, applyPreset,
-    buildPreview, toggleRow, runImport, reset,
+    buildPreview, toggleRow, runImport, backToMap, reset,
   };
 }

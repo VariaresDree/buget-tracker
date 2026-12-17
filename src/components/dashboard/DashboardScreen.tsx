@@ -26,9 +26,11 @@ export default function DashboardScreen() {
   const [month, setMonth] = useState(() => monthOf(todayISO()));
   const [transactions, setTransactions] = useState<Transaction[] | null>(null);
 
+  // A sync can replace the data while this is open.
+  const syncVersion = useAppStore((s) => s.syncVersion);
   useEffect(() => {
     void listTransactions().then(setTransactions);
-  }, []);
+  }, [syncVersion]);
 
   const spend = useMemo(
     () => categorySpend(transactions ?? [], month),

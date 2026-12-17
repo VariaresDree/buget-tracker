@@ -1,7 +1,6 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   changePassphrase,
-  importBackup,
   listAccounts,
   listCategories,
   listTransactions,
@@ -9,6 +8,7 @@ import {
 import {
   downloadBackup,
   getSafetySnapshot,
+  restoreBackup,
   restoreSafetySnapshot,
   saveFile,
   type SafetySnapshot,
@@ -34,7 +34,6 @@ function readText(file: File): Promise<string> {
 export default function SettingsScreen() {
   const settings = useAppStore((s) => s.settings);
   const saveSettings = useAppStore((s) => s.saveSettings);
-  const lockNow = useAppStore((s) => s.lockNow);
 
   const [symbol, setSymbol] = useState(settings.currencySymbol);
   const [code, setCode] = useState(settings.currencyCode);
@@ -133,8 +132,7 @@ export default function SettingsScreen() {
     if (!file) return;
     if (!window.confirm('Restoring replaces all current data and locks the app. Continue?')) return;
     try {
-      await importBackup(await readText(file));
-      lockNow(); // the restored keycheck belongs to the backup's passphrase
+      await restoreBackup(await readText(file));
     } catch {
       setRestoreError('That file is not a valid backup.');
     }

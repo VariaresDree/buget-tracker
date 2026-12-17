@@ -46,9 +46,11 @@ export default function TransactionsScreen() {
     setTransactions(await listTransactions());
   }, []);
 
+  // A sync can replace the data while this is open.
+  const syncVersion = useAppStore((s) => s.syncVersion);
   useEffect(() => {
     void reload();
-  }, [reload]);
+  }, [reload, syncVersion]);
 
   const months = useMemo(
     () => [...new Set((transactions ?? []).map((t) => monthOf(t.date)))].sort().reverse(),
@@ -253,7 +255,7 @@ export default function TransactionsScreen() {
                             ? tx.amount < 0
                               ? 'Transfer out'
                               : 'Transfer in'
-                            : (category?.name ?? accountName(tx.accountId))}
+                            : (category?.name ?? 'Uncategorized')}
                         </strong>
                         {tx.note && <span className="muted">{tx.note}</span>}
                       </span>

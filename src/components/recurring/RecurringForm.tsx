@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useBusy } from '../../hooks/useBusy';
 import type { Frequency } from '../../db/db';
-import { addRecurringRule, type Account } from '../../db/repo';
+import { addRecurringRule, runDueRecurring, type Account } from '../../db/repo';
 import { useCategories } from '../../hooks/useCategories';
 import { todayISO } from '../../lib/dates';
 import { parseAmountInput } from '../../lib/money';
@@ -40,7 +40,19 @@ export default function RecurringForm({ accounts, onDone }: Props) {
       fail('r-amount', 'Enter an amount greater than zero.');
       return;
     }
-    const everyN = Math.max(1, Number(interval) || 1);
+    const everyN = Number(interval);
+    if (!Number.isInteger(everyN) || everyN < 1) {
+      fail('r-interval', 'Enter a whole number, 1 or more.');
+      return;
+    }
+    if (startDate === '') {
+      fail('r-start', 'Choose a start date.');
+      return;
+    }
+    if (endDate !== '' && endDate < startDate) {
+      fail('r-end', 'The end date is before the start date.');
+      return;
+    }
     await addRecurringRule({
       accountId,
       categoryId: categoryId === 'none' ? null : categoryId,
@@ -52,6 +64,7 @@ export default function RecurringForm({ accounts, onDone }: Props) {
       nextRunDate: startDate,
       endDate: endDate === '' ? null : endDate,
     });
+    await runDueRecurring(); // one that starts today shouldn't wait for the next unlock
     showToast('Recurring transaction saved');
     onDone();
   }
@@ -99,13 +112,16 @@ export default function RecurringForm({ accounts, onDone }: Props) {
       </select>
 
       <label htmlFor="r-interval">Every</label>
-      <input id="r-interval" inputMode="numeric" value={interval} onChange={(e) => setIntervalValue(e.target.value)} />
+      <input id="r-interval" {...invalid('r-interval')} inputMode="numeric" value={interval} onChange={(e) => setIntervalValue(e.target.value)} />
+      <FieldError error={error} field="r-interval" />
 
       <label htmlFor="r-start">Start date</label>
-      <input id="r-start" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+      <input id="r-start" {...invalid('r-start')} type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+      <FieldError error={error} field="r-start" />
 
       <label htmlFor="r-end">End date (optional)</label>
-      <input id="r-end" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+      <input id="r-end" {...invalid('r-end')} type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+      <FieldError error={error} field="r-end" />
 
       <div className="form-actions">
         <button type="button" className="secondary" onClick={onDone}>Cancel</button>

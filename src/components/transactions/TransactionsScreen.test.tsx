@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { addAccount, addCategory, addTransaction, addTransfer, listTransactions } from '../../db/repo';
@@ -265,6 +265,20 @@ describe('TransactionsScreen', () => {
     confirm.mockReturnValue(true);
     await user.click(screen.getByRole('button', { name: 'Delete' }));
     expect(await screen.findByText('No transactions yet')).toBeInTheDocument();
+    expect(await listTransactions()).toHaveLength(0);
+  });
+
+  test('a transaction needs a date', async () => {
+    await unlockVault();
+    await addAccount({ name: 'Wallet', type: 'cash', startingBalance: 0 });
+    const user = userEvent.setup();
+    await renderApp();
+    await openTab(user, 'Transactions');
+    await user.click(await screen.findByRole('button', { name: 'Add transaction' }));
+    await user.type(screen.getByLabelText('Amount'), '10');
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '' } });
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Choose a date.');
     expect(await listTransactions()).toHaveLength(0);
   });
 });

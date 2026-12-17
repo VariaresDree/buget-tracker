@@ -122,7 +122,7 @@ export default function ImportScreen() {
           await imp.runImport(accountId);
           await refreshAccounts();
         }}
-        onBack={() => imp.buildPreview(accountId!)}
+        onBack={imp.backToMap}
       />
     );
   }

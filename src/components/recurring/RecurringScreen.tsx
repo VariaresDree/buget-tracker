@@ -3,10 +3,13 @@ import { Pause, Play, Repeat, Trash2 } from 'lucide-react';
 import {
   deleteRecurringRule,
   listRecurringRules,
+  resumeRecurringRule,
+  runDueRecurring,
   updateRecurringRule,
   type RecurringRule,
 } from '../../db/repo';
 import { useAccounts } from '../../hooks/useAccounts';
+import { formatDay } from '../../lib/dates';
 import { formatMoney } from '../../lib/money';
 import { showToast, useAppStore } from '../../store/useAppStore';
 import EmptyState from '../common/EmptyState';
@@ -23,10 +26,17 @@ export default function RecurringScreen() {
   useBackClose(adding, () => setAdding(false));
 
   const reload = useCallback(async () => setRules(await listRecurringRules()), []);
-  useEffect(() => { void reload(); }, [reload]);
+  // A sync can replace the data while this is open.
+  const syncVersion = useAppStore((s) => s.syncVersion);
+  useEffect(() => { void reload(); }, [reload, syncVersion]);
 
   async function togglePause(rule: RecurringRule) {
-    await updateRecurringRule(rule.id, { active: !rule.active });
+    if (rule.active) {
+      await updateRecurringRule(rule.id, { active: false });
+    } else {
+      await resumeRecurringRule(rule.id);
+      await runDueRecurring();
+    }
     await reload();
   }
 
@@ -88,7 +98,7 @@ export default function RecurringScreen() {
                 <div className="row-main">
                   <strong>{rule.note || '(no note)'}</strong>
                   <span className="muted">
-                    {cadence(rule)} · next {rule.nextRunDate}
+                    {cadence(rule)} · next {formatDay(rule.nextRunDate)}
                     {!rule.active && ' · '}
                     {!rule.active && <span className="pill">Paused</span>}
                   </span>

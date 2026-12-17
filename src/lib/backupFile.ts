@@ -4,13 +4,14 @@
 import { exportBackup, importBackup } from '../db/repo';
 import { db } from '../db/db';
 import { showToast, useAppStore } from '../store/useAppStore';
+import { todayISO } from './dates';
 
 /** Hand the user a file to save; `name` gets today's date and the extension. */
 export function saveFile(name: string, ext: string, text: string, type: string): void {
   const url = URL.createObjectURL(new Blob([text], { type }));
   const a = document.createElement('a');
   a.href = url;
-  a.download = `${name}-${new Date().toISOString().slice(0, 10)}.${ext}`;
+  a.download = `${name}-${todayISO()}.${ext}`;
   a.click();
   URL.revokeObjectURL(url);
 }
@@ -35,16 +36,21 @@ export async function getSafetySnapshot(): Promise<SafetySnapshot | null> {
 }
 
 /**
- * Bring back this device's pre-sync data and lock the app. The current server
- * version is kept and the vault is marked unsynced, so the next sync uploads the
- * restored data instead of pulling over it again.
+ * Replace everything with a backup and lock the app (it may have another
+ * passphrase). This device's place in the sync history is kept and the vault is
+ * marked unsynced, so the next sync uploads the restored data; otherwise the
+ * older version number inside the backup would make sync pull straight over it.
  */
-export async function restoreSafetySnapshot(): Promise<void> {
-  const snapshot = await getSafetySnapshot();
-  if (!snapshot) return;
+export async function restoreBackup(json: string): Promise<void> {
   const syncRow = await db.meta.get('sync');
-  await importBackup(snapshot.json);
+  await importBackup(json);
   if (syncRow) await db.meta.put(syncRow);
   await db.meta.put({ key: 'dirty', value: true });
   useAppStore.getState().lockNow();
+}
+
+/** Bring back this device's pre-sync data. */
+export async function restoreSafetySnapshot(): Promise<void> {
+  const snapshot = await getSafetySnapshot();
+  if (snapshot) await restoreBackup(snapshot.json);
 }

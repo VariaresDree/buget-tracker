@@ -14,17 +14,23 @@ const DEFAULT_COLOR = PRESET_COLORS[0];
 
 interface Props {
   category?: Category;
+  /** Start a new one inside this general category. */
+  inside?: Category;
   onDone: () => void;
+  /** Offered when editing. */
+  onDelete?: () => void;
 }
 
-export default function CategoryForm({ category, onDone }: Props) {
+export default function CategoryForm({ category, inside, onDone, onDelete }: Props) {
   const [name, setName] = useState(category?.name ?? '');
-  const [type, setType] = useState<CategoryType>(category?.type ?? 'expense');
+  const [type, setType] = useState<CategoryType>(category?.type ?? inside?.type ?? 'expense');
   const [capInput, setCapInput] = useState(
     category?.monthlyCap != null ? (category.monthlyCap / 100).toFixed(2) : '',
   );
-  const [color, setColor] = useState(category?.color ?? DEFAULT_COLOR);
-  const [parentId, setParentId] = useState<number | null>(category?.parentId ?? null);
+  const [color, setColor] = useState(category?.color ?? inside?.color ?? DEFAULT_COLOR);
+  const [parentId, setParentId] = useState<number | null>(
+    category?.parentId ?? inside?.id ?? null,
+  );
   const [icon, setIcon] = useState<string | null>(category?.icon ?? null);
   const categories = useCategories();
   const isGroup = category !== undefined && categories.some((c) => c.parentId === category.id);
@@ -183,6 +189,11 @@ export default function CategoryForm({ category, onDone }: Props) {
         </div>
       </fieldset>
       <div className="form-actions">
+        {onDelete && (
+          <button type="button" className="danger push-start" disabled={busy} onClick={onDelete}>
+            Delete
+          </button>
+        )}
         <button type="button" className="secondary" onClick={onDone}>
           Cancel
         </button>

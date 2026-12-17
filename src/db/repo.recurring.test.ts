@@ -4,9 +4,11 @@ import { db } from './db';
 import {
   addAccount,
   addRecurringRule,
+  deleteAccount,
   deleteRecurringRule,
   listRecurringRules,
   listTransactions,
+  resumeRecurringRule,
   runDueRecurring,
   updateRecurringRule,
 } from './repo';
@@ -119,5 +121,37 @@ describe('runDueRecurring', () => {
     await runDueRecurring('2026-07-01');
     const [tx] = await listTransactions({ accountId });
     expect(tx.categoryId).toBe(9);
+  });
+});
+
+describe('recurring rules stay sane', () => {
+  test('resuming skips what came due while paused', async () => {
+    const { id } = await seedRule();
+    await updateRecurringRule(id, { active: false });
+    await resumeRecurringRule(id, '2026-08-15');
+    expect((await listRecurringRules())[0]).toMatchObject({ active: true, nextRunDate: '2026-09-01' });
+    expect(await runDueRecurring('2026-08-15')).toBe(0);
+  });
+
+  test('resuming on a due day still logs that day', async () => {
+    const { id } = await seedRule();
+    await updateRecurringRule(id, { active: false });
+    await resumeRecurringRule(id, '2026-08-01');
+    expect(await runDueRecurring('2026-08-01')).toBe(1);
+  });
+
+  test('deleting an account takes its recurring rules with it', async () => {
+    const { accountId } = await seedRule();
+    await deleteAccount(accountId);
+    expect(await listRecurringRules()).toHaveLength(0);
+  });
+
+  test('a rule for a missing account, or without a date, logs nothing and breaks nothing', async () => {
+    const { accountId } = await seedRule();
+    await db.accounts.delete(accountId); // how earlier versions left it
+    await seedRule({ startDate: '', nextRunDate: '', freq: 'daily' });
+    const good = await seedRule();
+    await runDueRecurring('2026-05-01');
+    expect((await listTransactions()).map((t) => t.accountId)).toEqual([good.accountId]);
   });
 });

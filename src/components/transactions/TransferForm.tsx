@@ -32,6 +32,10 @@ export default function TransferForm({ accounts, onDone }: Props) {
       fail('transfer-amount', 'Enter an amount greater than zero.');
       return;
     }
+    if (date === '') {
+      fail('transfer-date', 'Choose a date.');
+      return;
+    }
     if (fromId === toId) {
       fail('transfer-to', 'Choose two different accounts.');
       return;
@@ -78,11 +82,12 @@ export default function TransferForm({ accounts, onDone }: Props) {
       <FieldError error={error} field="transfer-amount" />
       <label htmlFor="transfer-date">Date</label>
       <input
-        id="transfer-date"
+        id="transfer-date" {...invalid('transfer-date')}
         type="date"
         value={date}
         onChange={(e) => setDate(e.target.value)}
       />
+      <FieldError error={error} field="transfer-date" />
       <label htmlFor="transfer-note">Note</label>
       <input
         id="transfer-note"
