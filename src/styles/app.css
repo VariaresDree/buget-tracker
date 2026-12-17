@@ -303,7 +303,8 @@ button.danger {
   padding: var(--sp-4);
   /* clear the fixed tab bar + FAB + home indicator */
   padding-bottom: calc(var(--sp-7) + var(--sp-6) + env(safe-area-inset-bottom));
-  overflow-y: auto;
+  /* clip, not auto: a scroll container here would stop sticky children working */
+  overflow-x: clip;
   max-width: 720px;
   width: 100%;
   margin: 0 auto;
@@ -522,9 +523,71 @@ button.danger {
   flex: 1;
 }
 
-/* A specific category, set in under its general one */
-.card-list .sub-row {
-  margin-left: var(--sp-5);
+/* A general category's card, with its specific ones listed inside */
+.card-list .cat-group {
+  display: block;
+  padding: 0;
+}
+
+.cat-row {
+  display: flex;
+  align-items: center;
+  padding-right: var(--sp-2);
+}
+
+.cat-row > button:first-child,
+.cat-items button {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  background: none;
+  border-radius: var(--r-lg);
+  text-align: left;
+  font-weight: 400;
+}
+
+.cat-row > button:first-child {
+  padding: var(--sp-3) var(--sp-2) var(--sp-3) var(--sp-4);
+}
+
+.cat-row > button:first-child:hover,
+.cat-items button:hover {
+  background: var(--surface-2);
+}
+
+.cat-row .row-main {
+  flex: 1;
+}
+
+.cat-items {
+  list-style: none;
+  margin: 0;
+  padding: var(--sp-1) 0;
+  border-top: 1px solid var(--border);
+}
+
+.card-list .cat-items li {
+  display: block;
+  padding: 0;
+  border: none;
+  background: none;
+}
+
+/* Names line up with the group's; the arrows line up down the card. */
+.cat-items button {
+  width: 100%;
+  padding: 0 calc(var(--tap) + var(--sp-4)) 0 calc(var(--sp-4) + 15px);
+}
+
+.cat-items .color-dot {
+  margin-right: 15px;
+}
+
+.cat-name {
+  flex: 1;
+  min-width: 0;
 }
 
 /* A row that opens something: the button fills the whole card */

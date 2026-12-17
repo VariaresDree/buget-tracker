@@ -20,7 +20,7 @@ import { getSessionKey, useAppStore } from '../store/useAppStore';
 import type { ColumnMapping, DateOrder, DecimalStyle } from '../lib/csv/normalize';
 import type { Encoding } from '../lib/csv/parse';
 import { computeCatchUp } from '../lib/recurrence';
-import { todayISO } from '../lib/dates';
+import { addDays, todayISO } from '../lib/dates';
 import {
   db,
   type AccountRow,
@@ -97,10 +97,14 @@ export async function updateAccount(
   await db.accounts.update(id, changes);
 }
 
-/** Deletes the account, its transactions, and both legs of any transfer touching it. */
+/**
+ * Deletes the account, its transactions and recurring rules, and both legs of
+ * any transfer touching it.
+ */
 export async function deleteAccount(id: number): Promise<void> {
   getSessionKey();
-  await db.transaction('rw', db.accounts, db.transactions, async () => {
+  await db.transaction('rw', db.accounts, db.transactions, db.recurringRules, async () => {
+    await db.recurringRules.filter((r) => r.accountId === id).delete();
     const rows = await db.transactions.where('accountId').equals(id).toArray();
     const groupIds = rows
       .map((r) => r.transferGroupId)
@@ -205,6 +209,11 @@ export async function deleteCategory(id: number): Promise<void> {
 function validParentId(row: CategoryRow, byId: Map<number | undefined, CategoryRow>): number | null {
   const parent = row.parentId == null ? undefined : byId.get(row.parentId);
   return parent && parent.parentId == null && parent.type === row.type ? parent.id! : null;
+}
+
+/** How many transactions would lose their category if these were deleted. */
+export function countTransactionsIn(categoryIds: number[]): Promise<number> {
+  return db.transactions.where('categoryId').anyOf(categoryIds).count();
 }
 
 export async function listCategories(): Promise<Category[]> {
@@ -423,6 +432,15 @@ export async function updateRecurringRule(
   await db.recurringRules.update(id, changes);
 }
 
+/** Turn a paused rule back on from today; what it missed while paused stays missed. */
+export async function resumeRecurringRule(id: number, today: string = todayISO()): Promise<void> {
+  getSessionKey();
+  const row = await db.recurringRules.get(id);
+  if (!row) return;
+  const { nextRunDate } = computeCatchUp(row, addDays(today, -1));
+  await db.recurringRules.update(id, { active: true, nextRunDate });
+}
+
 export function deleteRecurringRule(id: number): Promise<void> {
   return db.recurringRules.delete(id);
 }
@@ -455,7 +473,11 @@ export async function listRecurringRules(): Promise<RecurringRule[]> {
  */
 export async function runDueRecurring(today: string = todayISO()): Promise<number> {
   const key = getSessionKey();
-  const rows = (await db.recurringRules.toArray()).filter((r) => r.active);
+  const accountIds = new Set(await db.accounts.toCollection().primaryKeys());
+  // Earlier versions could leave a rule without its account or without a date.
+  const rows = (await db.recurringRules.toArray()).filter(
+    (r) => r.active && r.nextRunDate !== '' && accountIds.has(r.accountId),
+  );
   let created = 0;
 
   for (const row of rows) {
@@ -673,6 +695,8 @@ export async function changePassphrase(
   );
 
   useAppStore.setState({ sessionKey: newKey });
+  // Upload under the new key even if the vault holds no rows to trip the hooks.
+  useAppStore.getState().touchData();
 }
 
 // --- transfers ---

@@ -2,6 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { signIn, signOut, signUp } from '../../sync/auth';
 import { isSyncConfigured } from '../../sync/client';
 import { useAppStore } from '../../store/useAppStore';
+import { useBusy } from '../../hooks/useBusy';
+import FieldError, { useFieldError } from '../common/FieldError';
 import PassphraseInput from '../common/PassphraseInput';
 
 export default function SyncSection() {
@@ -66,12 +68,15 @@ export default function SyncSection() {
           <p className="muted">
             {syncStatus === 'syncing'
               ? 'Syncing…'
-              : syncStatus === 'error'
+              : syncStatus === 'passphrase'
+                ? 'Paused.'
+                : syncStatus === 'error'
                 ? 'Last sync failed — will retry.'
                 : lastSyncedAt
                   ? `Last synced ${new Date(lastSyncedAt).toLocaleTimeString()}.`
                   : 'Not synced yet.'}
           </p>
+          {syncStatus === 'passphrase' && <OpenSyncedVaultForm />}
           <div className="backup-actions">
             <button onClick={() => void runSync()} disabled={syncStatus === 'syncing'}>
               Sync now
@@ -105,5 +110,48 @@ export default function SyncSection() {
         </form>
       )}
     </>
+  );
+}
+
+/** Shown when the synced data needs a different passphrase than this device's. */
+function OpenSyncedVaultForm() {
+  const openSyncedVault = useAppStore((s) => s.openSyncedVault);
+  const [passphrase, setPassphrase] = useState('');
+  const { error, fail, invalid } = useFieldError();
+  const [busy, run] = useBusy();
+
+  function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    void run(async () => {
+      try {
+        await openSyncedVault(passphrase);
+      } catch {
+        fail('synced-passphrase', 'That passphrase does not open the synced data.');
+      }
+    });
+  }
+
+  return (
+    <form className="panel-form" onSubmit={onSubmit}>
+      <p className="muted">
+        Your synced data uses a different passphrase than this device. Enter the one from your
+        other device to use that data here. It replaces what is on this device; a copy is kept
+        under Backup.
+      </p>
+      <label htmlFor="synced-passphrase">Passphrase of the synced data</label>
+      <PassphraseInput
+        id="synced-passphrase"
+        {...invalid('synced-passphrase')}
+        autoComplete="off"
+        value={passphrase}
+        onChange={(e) => setPassphrase(e.target.value)}
+      />
+      <FieldError error={error} field="synced-passphrase" />
+      <div className="form-actions">
+        <button type="submit" className="btn-primary" disabled={busy}>
+          {busy ? 'Opening…' : 'Use synced data'}
+        </button>
+      </div>
+    </form>
   );
 }

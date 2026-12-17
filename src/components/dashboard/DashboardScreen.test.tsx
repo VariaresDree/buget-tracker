@@ -1,8 +1,9 @@
-import { screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, test } from 'vitest';
 import { addAccount, addCategory, addTransaction } from '../../db/repo';
 import { addMonths, formatMonth, monthOf, todayISO } from '../../lib/dates';
+import { useAppStore } from '../../store/useAppStore';
 import { renderApp, resetApp, unlockVault } from '../../test/helpers';
 
 beforeEach(resetApp);
@@ -154,5 +155,16 @@ describe('DashboardScreen', () => {
     expect(await within(spentCard).findByText('₱1,200.00')).toBeInTheDocument();
     expect(screen.getByText(formatMonth(lastMonth))).toBeInTheDocument();
     expect(screen.queryByText('₱300.00')).not.toBeInTheDocument();
+  });
+
+  test('shows transactions that a sync brings in while it is open', async () => {
+    await unlockVault();
+    const acct = await addAccount({ name: 'Wallet', type: 'cash', startingBalance: 0 });
+    await renderApp();
+    expect(await screen.findByText('Nothing spent on this day.')).toBeInTheDocument();
+
+    await addTransaction({ date: todayISO(), accountId: acct, amount: -7700, note: 'from phone' });
+    act(() => useAppStore.setState({ syncVersion: 5 })); // what a finished sync changes
+    expect(await screen.findByText('from phone')).toBeInTheDocument();
   });
 });

@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, test } from 'vitest';
 import { addAccount, commitImport, listImportPresets, listTransactions } from '../../db/repo';
@@ -126,5 +126,26 @@ describe('CSV import', () => {
       name: 'BPI statements',
       mapping: { date: 0, description: 1, amount: 2 },
     });
+  });
+
+  test('Back from the review returns to the columns, and a double tap imports once', async () => {
+    await unlockVault();
+    await addAccount({ name: 'BPI', type: 'bank', startingBalance: 0 });
+    const user = userEvent.setup();
+    await renderApp();
+    await openImport(user);
+    await toMapStep(user, csvFile());
+    await user.click(screen.getByRole('button', { name: 'Preview' }));
+    await screen.findByRole('heading', { name: 'Review import' });
+
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    expect(await screen.findByRole('heading', { name: 'Map columns' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Preview' }));
+    const button = await screen.findByRole('button', { name: 'Import 2 transactions' });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(await screen.findByText(/imported 2 transactions/i)).toBeInTheDocument();
+    expect(await listTransactions()).toHaveLength(2);
   });
 });

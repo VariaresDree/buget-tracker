@@ -1,3 +1,4 @@
+import { useBusy } from '../../hooks/useBusy';
 import { formatMoney } from '../../lib/money';
 import type { PreviewRow } from './useImport';
 
@@ -6,7 +7,7 @@ interface Props {
   symbol: string;
   includedCount: number;
   onToggle: (index: number) => void;
-  onImport: () => void;
+  onImport: () => Promise<void>;
   onBack: () => void;
 }
 
@@ -18,6 +19,7 @@ export default function ImportPreview({
   onImport,
   onBack,
 }: Props) {
+  const [busy, run] = useBusy();
   const skipped = rows.filter((r) => !r.valid).length;
   const duplicates = rows.filter((r) => r.valid && r.isDuplicate).length;
   const noun = includedCount === 1 ? 'transaction' : 'transactions';
@@ -62,8 +64,13 @@ export default function ImportPreview({
         <button type="button" className="secondary" onClick={onBack}>
           Back
         </button>
-        <button type="button" disabled={includedCount === 0} onClick={onImport}>
-          Import {includedCount} {noun}
+        <button
+          type="button"
+          className="btn-primary"
+          disabled={busy || includedCount === 0}
+          onClick={() => void run(onImport)}
+        >
+          {busy ? 'Importing…' : `Import ${includedCount} ${noun}`}
         </button>
       </div>
     </section>

@@ -1,6 +1,6 @@
 // Pure recurrence math over ISO dates (no crypto, no Dexie).
 
-import { daysInMonth } from './dates';
+import { addDays, daysInMonth } from './dates';
 
 export type Frequency = 'daily' | 'weekly' | 'monthly';
 
@@ -10,12 +10,6 @@ export interface RecurrenceSpec {
   freq: Frequency;
   interval: number;
   endDate?: string | null;
-}
-
-function addDays(iso: string, n: number): string {
-  const [y, m, d] = iso.split('-').map(Number);
-  const date = new Date(Date.UTC(y, m - 1, d + n));
-  return date.toISOString().slice(0, 10);
 }
 
 function addMonthsClamped(iso: string, n: number, anchorDay: number): string {

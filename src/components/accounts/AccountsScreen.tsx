@@ -33,7 +33,7 @@ export default function AccountsScreen() {
   );
 
   async function onDelete(account: Account) {
-    if (!window.confirm(`Delete ${account.name} and all its transactions?`)) return;
+    if (!window.confirm(`Delete ${account.name} with all its transactions and recurring ones?`)) return;
     await deleteAccount(account.id);
     await refreshAccounts();
     showToast('Account deleted');
