@@ -40,6 +40,7 @@ const PAIRS: [string, string, number][] = [
   ['income', 'income-soft', 4.5],
   ['danger', 'surface', 4.5],
   ['danger', 'danger-soft', 4.5],
+  ['warning', 'surface', 3],
   ['border-strong', 'surface', 3],
   ['border-strong', 'bg', 3],
 ];

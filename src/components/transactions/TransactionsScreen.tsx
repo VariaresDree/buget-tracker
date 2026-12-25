@@ -1,56 +1,38 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeftRight, ChevronRight, Receipt, SearchX } from 'lucide-react';
-import { deleteTransaction, listTransactions, type Transaction } from '../../db/repo';
+import { Receipt, SearchX } from 'lucide-react';
+import { deleteTransaction, type Transaction } from '../../db/repo';
 import { useAccounts } from '../../hooks/useAccounts';
 import { useCategories } from '../../hooks/useCategories';
 import { formatDay, formatMonth, monthOf } from '../../lib/dates';
-import { formatMoney } from '../../lib/money';
 import { matchesQuery } from '../../lib/search';
 import { showToast, useAppStore } from '../../store/useAppStore';
-import CategoryAvatar from '../categories/CategoryAvatar';
 import EmptyState from '../common/EmptyState';
+import ShowOlder from './ShowOlder';
 import TransactionForm from './TransactionForm';
+import TransactionRow from './TransactionRow';
 import TransferDetail from './TransferDetail';
 import TransferForm from './TransferForm';
 import { useBackClose } from '../../hooks/useBackClose';
 
 type Mode =
   | { kind: 'list' }
-  | { kind: 'add' }
   | { kind: 'transfer' }
   | { kind: 'open'; tx: Transaction };
+
+/** Rows drawn at a time: thousands at once make the screen slow to open. */
+const PAGE = 100;
 
 export default function TransactionsScreen() {
   const accounts = useAccounts();
   const categories = useCategories();
   const symbol = useAppStore((s) => s.settings.currencySymbol);
   const [mode, setMode] = useState<Mode>({ kind: 'list' });
-  const [transactions, setTransactions] = useState<Transaction[] | null>(null);
+  const transactions = useAppStore((s) => s.transactions);
   const [filterAccount, setFilterAccount] = useState<'all' | number>('all');
   const [filterMonth, setFilterMonth] = useState<'all' | string>('all');
   const [query, setQuery] = useState('');
-  const pendingQuickAdd = useAppStore((s) => s.pendingQuickAdd);
-  const clearQuickAdd = useAppStore((s) => s.clearQuickAdd);
-  // `accounts` is [] both while loading and when genuinely empty — the raw
-  // store value distinguishes them, so the FAB isn't dismissed prematurely.
-  const accountsLoaded = useAppStore((s) => s.accounts !== null);
-
-  // The floating quick-add button opens this screen's form.
-  useEffect(() => {
-    if (!pendingQuickAdd || !accountsLoaded) return;
-    clearQuickAdd();
-    if (accounts.length > 0) setMode({ kind: 'add' });
-  }, [pendingQuickAdd, accountsLoaded, accounts.length, clearQuickAdd]);
-
-  const reload = useCallback(async () => {
-    setTransactions(await listTransactions());
-  }, []);
-
-  // A sync can replace the data while this is open.
-  const syncVersion = useAppStore((s) => s.syncVersion);
-  useEffect(() => {
-    void reload();
-  }, [reload, syncVersion]);
+  const [limit, setLimit] = useState(PAGE);
+  const openQuickAdd = useAppStore((s) => s.openQuickAdd);
 
   const months = useMemo(
     () => [...new Set((transactions ?? []).map((t) => monthOf(t.date)))].sort().reverse(),
@@ -84,6 +66,9 @@ export default function TransactionsScreen() {
     [transactions, filterAccount, filterMonth, query, accountName, categoryName],
   );
 
+  useEffect(() => setLimit(PAGE), [query, filterAccount, filterMonth]);
+
+  const showAccount = accounts.length > 1 && filterAccount === 'all';
   const filtering = query.trim() !== '' || filterAccount !== 'all' || filterMonth !== 'all';
   function clearFilters() {
     setQuery('');
@@ -94,13 +79,15 @@ export default function TransactionsScreen() {
   // `visible` is newest-first, so each day's rows are already together.
   const days = useMemo(() => {
     const groups: { date: string; rows: Transaction[] }[] = [];
-    for (const tx of visible) {
+    for (const tx of visible.slice(0, limit)) {
       const last = groups[groups.length - 1];
       if (last?.date === tx.date) last.rows.push(tx);
       else groups.push({ date: tx.date, rows: [tx] });
     }
     return groups;
-  }, [visible]);
+  }, [visible, limit]);
+
+  const open = useCallback((tx: Transaction) => setMode({ kind: 'open', tx }), []);
 
   async function onDelete(tx: Transaction) {
     const message = tx.transferGroupId
@@ -114,13 +101,9 @@ export default function TransactionsScreen() {
 
   function closeForm() {
     setMode({ kind: 'list' });
-    void reload();
   }
   useBackClose(mode.kind !== 'list', closeForm);
 
-  if (mode.kind === 'add') {
-    return <TransactionForm accounts={accounts} onDone={closeForm} />;
-  }
   if (mode.kind === 'open') {
     const { tx } = mode;
     return tx.transferGroupId ? (
@@ -153,7 +136,7 @@ export default function TransactionsScreen() {
           <button
             className="btn-primary"
             disabled={accounts.length === 0}
-            onClick={() => setMode({ kind: 'add' })}
+            onClick={openQuickAdd}
           >
             Add transaction
           </button>
@@ -212,7 +195,9 @@ export default function TransactionsScreen() {
         </div>
       </div>
 
-      {transactions === null ? null : transactions.length === 0 ? (
+      {transactions === null ? (
+        <p className="placeholder">Loading…</p>
+      ) : transactions.length === 0 ? (
         <EmptyState
           icon={Receipt}
           title="No transactions yet"
@@ -235,42 +220,21 @@ export default function TransactionsScreen() {
           <section key={day.date}>
             <h3 className="day-header">{formatDay(day.date)}</h3>
             <ul className="card-list">
-              {day.rows.map((tx) => {
-                const category = categories.find((c) => c.id === tx.categoryId);
-                const isTransfer = Boolean(tx.transferGroupId);
-                return (
-                  <li key={tx.id} className="tap-row">
-                    {/* The whole row opens it; Delete is inside. */}
-                    <button type="button" onClick={() => setMode({ kind: 'open', tx })}>
-                      {isTransfer ? (
-                        <span className="row-avatar" aria-hidden="true">
-                          <ArrowLeftRight size={20} strokeWidth={1.75} />
-                        </span>
-                      ) : (
-                        <CategoryAvatar category={category} categories={categories} />
-                      )}
-                      <span className="row-main">
-                        <strong>
-                          {isTransfer
-                            ? tx.amount < 0
-                              ? 'Transfer out'
-                              : 'Transfer in'
-                            : (category?.name ?? 'Uncategorized')}
-                        </strong>
-                        {tx.note && <span className="muted">{tx.note}</span>}
-                      </span>
-                      <span className={tx.amount >= 0 ? 'amount income' : 'amount'}>
-                        {formatMoney(tx.amount, symbol)}
-                      </span>
-                      <ChevronRight size={18} className="row-chevron" aria-hidden="true" />
-                    </button>
-                  </li>
-                );
-              })}
+              {day.rows.map((tx) => (
+                <TransactionRow
+                  key={tx.id}
+                  tx={tx}
+                  categories={categories}
+                  symbol={symbol}
+                  account={showAccount ? accountName(tx.accountId) : undefined}
+                  onOpen={open}
+                />
+              ))}
             </ul>
           </section>
         ))
       )}
+      {visible.length > limit && <ShowOlder onShow={() => setLimit((n) => n + PAGE)} />}
     </section>
   );
 }

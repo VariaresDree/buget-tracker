@@ -75,7 +75,12 @@ export default function SettingsScreen() {
       transactionsCsv(transactions, accounts, categories),
       'text/csv',
     );
-    showToast('Transactions exported');
+    const { unreadable } = useAppStore.getState();
+    showToast(
+      unreadable > 0
+        ? `Exported, without the ${unreadable} that can’t be read`
+        : 'Transactions exported',
+    );
   }
 
   const lastBackupAt = useAppStore((s) => s.lastBackupAt);

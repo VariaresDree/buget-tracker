@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pencil, Trash2, Wallet } from 'lucide-react';
-import { deleteAccount, listTransactions, type Account, type Transaction } from '../../db/repo';
+import { deleteAccount, type Account } from '../../db/repo';
 import { refreshAccounts, useAccounts } from '../../hooks/useAccounts';
 import { computeBalances } from '../../lib/balances';
-import { formatMoney } from '../../lib/money';
 import { showToast, useAppStore } from '../../store/useAppStore';
+import Amount from '../common/Amount';
 import EmptyState from '../common/EmptyState';
 import { ACCOUNT_ICONS } from '../dashboard/AccountChips';
 import StarterPicker from '../onboarding/StarterPicker';
@@ -21,14 +21,10 @@ export default function AccountsScreen() {
   const symbol = useAppStore((s) => s.settings.currencySymbol);
   const [mode, setMode] = useState<Mode>('list');
   useBackClose(mode !== 'list', () => setMode('list'));
-  const [transactions, setTransactions] = useState<Transaction[] | null>(null);
-
-  useEffect(() => {
-    void listTransactions().then(setTransactions);
-  }, [accounts]);
+  const transactions = useAppStore((s) => s.transactions);
 
   const balances = useMemo(
-    () => computeBalances(accounts, transactions ?? []),
+    () => transactions && computeBalances(accounts, transactions),
     [accounts, transactions],
   );
 
@@ -95,7 +91,7 @@ export default function AccountsScreen() {
                 </div>
                 <div className="row-side">
                   <span className="amount">
-                    {formatMoney(balances.get(account.id) ?? account.startingBalance, symbol)}
+                    <Amount value={balances?.get(account.id) ?? null} symbol={symbol} />
                   </span>
                   <button
                     className="icon-btn"

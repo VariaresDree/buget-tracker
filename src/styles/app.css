@@ -388,6 +388,11 @@ button.danger {
   z-index: 25;
 }
 
+/* Room to scroll the last row clear of the quick-add button. */
+.app-main:has(~ .fab) {
+  padding-bottom: calc(56px * 2 + var(--sp-4) * 2 + env(safe-area-inset-bottom));
+}
+
 /* The quick-add button would sit on top of a form's Save button. */
 .app-main:has(.panel-form) ~ .fab {
   display: none;
@@ -615,6 +620,11 @@ button.danger {
   flex: 1;
 }
 
+.show-older {
+  display: block;
+  margin: var(--sp-4) auto 0;
+}
+
 .row-chevron {
   flex: none;
   color: var(--text-dim);
@@ -661,7 +671,6 @@ button.danger {
 
 .amount,
 .month-label,
-.stat-card .amount,
 .chart-legend .amount {
   font-variant-numeric: tabular-nums;
 }
@@ -673,6 +682,16 @@ button.danger {
 
 .amount.income {
   color: var(--income);
+}
+
+/* Stands in for a figure that is still loading, at the size of its text. */
+.amount-loading {
+  display: inline-block;
+  width: 5em;
+  height: 0.8em;
+  border-radius: var(--r-sm);
+  background: currentColor;
+  opacity: 0.15;
 }
 
 .pill {
@@ -794,28 +813,6 @@ button.danger {
   min-width: 72px;
   text-align: center;
   font-size: var(--fs-label);
-}
-
-.stat-cards {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--sp-2);
-  margin-bottom: var(--sp-4);
-}
-
-.stat-card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--r-lg);
-  padding: var(--sp-4);
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-  box-shadow: var(--shadow-1);
-}
-
-.stat-card .amount {
-  font-size: var(--fs-title);
 }
 
 /* Budget rows */
@@ -1187,6 +1184,10 @@ input[type='color'] {
   padding: var(--sp-4);
   margin-bottom: var(--sp-4);
   box-shadow: var(--shadow-1);
+}
+
+.chart-loading {
+  min-height: 252px;
 }
 
 .chart-legend {
@@ -1595,6 +1596,10 @@ input[type='color'] {
   }
 
   /* No tab bar underneath any more. */
+  .app-main:has(~ .fab) {
+    padding-bottom: calc(56px + var(--sp-6) * 2);
+  }
+
   .fab {
     right: var(--sp-6);
     bottom: var(--sp-6);
@@ -1716,8 +1721,9 @@ input[type='color'] {
 }
 
 /* ============================================================
-   Backup nudge (dashboard)
+   Notices: the backup nudge, and problems worth interrupting for
    ============================================================ */
+.notice,
 .backup-nudge {
   display: flex;
   flex-wrap: wrap;
@@ -1735,4 +1741,13 @@ input[type='color'] {
 .backup-nudge-actions {
   display: flex;
   gap: var(--sp-2);
+}
+
+/* Stays in sight below the header, wherever the page is scrolled to. */
+.notice-error {
+  background: var(--danger-soft);
+  border-color: var(--danger);
+  position: sticky;
+  top: calc(69px + var(--sp-2) + env(safe-area-inset-top));
+  z-index: 15;
 }

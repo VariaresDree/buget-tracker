@@ -1,11 +1,16 @@
 import { useEffect } from 'react';
 import { Lock } from 'lucide-react';
+import { useAccounts } from '../../hooks/useAccounts';
 import { useAutoLock } from '../../hooks/useAutoLock';
 import { useAutoSync } from '../../hooks/useAutoSync';
+import { useBackClose } from '../../hooks/useBackClose';
 import { useTheme } from '../../hooks/useTheme';
-import { useAppStore, type TabId } from '../../store/useAppStore';
+import { useTransactionLoader } from '../../hooks/useTransactions';
+import { isSyncConfigured } from '../../sync/client';
+import { reportLoadFailure, showError, useAppStore, type TabId } from '../../store/useAppStore';
 import AccountsScreen from '../accounts/AccountsScreen';
 import CategoriesScreen from '../categories/CategoriesScreen';
+import ErrorBoundary from '../common/ErrorBoundary';
 import Fab from '../common/Fab';
 import DashboardScreen from '../dashboard/DashboardScreen';
 import ImportScreen from '../import/ImportScreen';
@@ -14,7 +19,9 @@ import SettingsScreen from '../settings/SettingsScreen';
 import SetupPassphraseScreen from '../lock/SetupPassphraseScreen';
 import StarterSetupScreen from '../onboarding/StarterSetupScreen';
 import UnlockScreen from '../lock/UnlockScreen';
+import TransactionForm from '../transactions/TransactionForm';
 import TransactionsScreen from '../transactions/TransactionsScreen';
+import ErrorNotice from './ErrorNotice';
 import MoreScreen from './MoreScreen';
 import SyncNotice from './SyncNotice';
 import TabBar from './TabBar';
@@ -29,15 +36,45 @@ export default function AppShell() {
   const lockNow = useAppStore((s) => s.lockNow);
   const activeTab = useAppStore((s) => s.activeTab);
   const setActiveTab = useAppStore((s) => s.setActiveTab);
-  const requestQuickAdd = useAppStore((s) => s.requestQuickAdd);
+  const accounts = useAccounts();
+  const accountsLoaded = useAppStore((s) => s.accounts !== null);
+  const quickAddOpen = useAppStore((s) => s.quickAddOpen);
+  const openQuickAdd = useAppStore((s) => s.openQuickAdd);
+  const closeQuickAdd = useAppStore((s) => s.closeQuickAdd);
   const needsOnboarding = useAppStore((s) => s.needsOnboarding);
+  const loadFailed = useAppStore((s) => s.loadFailed);
 
   useEffect(() => {
-    if (lockStatus === 'loading') void init();
-  }, [lockStatus, init]);
+    if (lockStatus === 'loading' && !loadFailed) init().catch(reportLoadFailure);
+  }, [lockStatus, init, loadFailed]);
+
+  // Fetch the code kept out of the first load as soon as the lock screen is up.
+  // Waiting until it's needed is risky: an app update deletes the old files.
+  const started = lockStatus !== 'loading';
+  useEffect(() => {
+    if (!started) return;
+    import('../dashboard/CategoryPie').catch(() => {});
+    if (!isSyncConfigured()) return;
+    Promise.all([
+      import('@supabase/supabase-js'),
+      import('../../sync/deviceId'),
+      import('../../sync/gateway'),
+      import('../../sync/vaultCrypto'),
+      import('../../sync/vaultSync'),
+    ]).catch(() => {});
+  }, [started]);
+
+  // The safety net for any action whose failure nothing else handles.
+  useEffect(() => {
+    const onRejection = (e: PromiseRejectionEvent) => showError(e.reason);
+    window.addEventListener('unhandledrejection', onRejection);
+    return () => window.removeEventListener('unhandledrejection', onRejection);
+  }, []);
 
   // Back/forward: show the screen recorded on the history entry we land on.
   useEffect(() => {
+    // Screens set their own scroll position (see useKeepScroll and below).
+    history.scrollRestoration = 'manual';
     // Align the current entry with the app (a reload restores stale state).
     history.replaceState({ tab: useAppStore.getState().activeTab }, '');
     const onPop = (e: PopStateEvent) => {
@@ -48,23 +85,35 @@ export default function AppShell() {
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
-  // Screen readers and keyboards start from the new screen's content.
+  // A new screen starts at its top, and screen readers and keyboards from its content.
   useEffect(() => {
+    document.documentElement.scrollTop = 0;
     document.getElementById('main')?.focus({ preventScroll: true });
   }, [activeTab]);
 
   useAutoLock();
   useAutoSync();
+  useTransactionLoader();
   useTheme();
+  useBackClose(quickAddOpen, closeQuickAdd);
 
-  if (lockStatus === 'loading') return null;
-  if (lockStatus === 'uninitialized') return <SetupPassphraseScreen />;
-  if (lockStatus === 'locked') return <UnlockScreen />;
-  if (needsOnboarding) return <StarterSetupScreen />;
+  if (lockStatus !== 'unlocked' || needsOnboarding) {
+    return (
+      <>
+        <ErrorNotice />
+        {lockStatus === 'uninitialized' && <SetupPassphraseScreen />}
+        {lockStatus === 'locked' && <UnlockScreen />}
+        {lockStatus === 'unlocked' && <StarterSetupScreen />}
+      </>
+    );
+  }
+
+  const adding = quickAddOpen && accounts.length > 0;
 
   function onQuickAdd() {
-    setActiveTab('transactions');
-    requestQuickAdd();
+    // There is nothing to log to yet; Transactions explains what to do first.
+    if (accountsLoaded && accounts.length === 0) setActiveTab('transactions');
+    else openQuickAdd();
   }
 
   return (
@@ -79,17 +128,24 @@ export default function AppShell() {
         </button>
       </header>
       <main className="app-main" id="main" tabIndex={-1}>
+        <ErrorNotice />
         <SyncNotice />
-        {activeTab === 'dashboard' && <DashboardScreen />}
-        {activeTab === 'transactions' && <TransactionsScreen />}
-        {activeTab === 'accounts' && <AccountsScreen />}
-        {activeTab === 'categories' && <CategoriesScreen />}
-        {activeTab === 'more' && <MoreScreen />}
-        {activeTab === 'recurring' && <RecurringScreen />}
-        {activeTab === 'import' && <ImportScreen />}
-        {activeTab === 'settings' && <SettingsScreen />}
+        <ErrorBoundary key={activeTab}>
+          {adding && <TransactionForm accounts={accounts} onDone={closeQuickAdd} />}
+          {/* Hidden, not removed: closing the form returns to it as it was left. */}
+          <div hidden={adding}>
+            {activeTab === 'dashboard' && <DashboardScreen />}
+            {activeTab === 'transactions' && <TransactionsScreen />}
+            {activeTab === 'accounts' && <AccountsScreen />}
+            {activeTab === 'categories' && <CategoriesScreen />}
+            {activeTab === 'more' && <MoreScreen />}
+            {activeTab === 'recurring' && <RecurringScreen />}
+            {activeTab === 'import' && <ImportScreen />}
+            {activeTab === 'settings' && <SettingsScreen />}
+          </div>
+        </ErrorBoundary>
       </main>
-      {FAB_TABS.includes(activeTab) && (
+      {!adding && FAB_TABS.includes(activeTab) && (
         <Fab label="Quick add transaction" onClick={onQuickAdd} />
       )}
       <Toast />

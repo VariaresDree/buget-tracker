@@ -12,7 +12,7 @@ import { db, type KdfParams } from '../db/db';
 import { requestPersistentStorage } from '../lib/persistence';
 // Type-only import: repo.ts imports getSessionKey from this module at runtime,
 // so the runtime dependency must stay one-directional (repo → store).
-import type { Account, Category } from '../db/repo';
+import type { Account, Category, Transaction } from '../db/repo';
 import type { RemoteVault } from '../sync/vaultSync';
 
 export interface Settings {
@@ -34,6 +34,16 @@ export type LockStatus = 'loading' | 'uninitialized' | 'locked' | 'unlocked';
 /** 'passphrase' = the synced data is locked with a different passphrase. */
 export type SyncStatus = 'idle' | 'syncing' | 'error' | 'passphrase';
 
+/** A new transaction being typed, as the form's fields hold it. */
+export interface TransactionDraft {
+  kind: 'expense' | 'income';
+  amountInput: string;
+  accountId: number;
+  categoryId: number | 'none';
+  date: string;
+  note: string;
+}
+
 export type TabId =
   | 'dashboard'
   | 'transactions'
@@ -51,6 +61,9 @@ interface AppState {
   /** Decrypted caches; null = not loaded. Wiped on lock. */
   accounts: Account[] | null;
   categories: Category[] | null;
+  /** Newest first. Kept current by useTransactionLoader. */
+  transactions: Transaction[] | null;
+  transactionsEpoch: number; // dataEpoch that `transactions` reflects; -1 = reload
   /** Minor units; null = none set. Loaded on unlock, wiped on lock. */
   dailyBudget: number | null;
   activeTab: TabId;
@@ -72,6 +85,12 @@ interface AppState {
   dismissSyncNotice: () => void;
   /** Brief confirmation shown by <Toast>; null = nothing showing. */
   toast: string | null;
+  /** What went wrong with the last action; stays up until dismissed or retried. */
+  error: string | null;
+  /** Saved data could not be read; clearing this tries again. */
+  loadFailed: boolean;
+  /** Transactions left out of `transactions` because they don't decrypt. */
+  unreadable: number;
   init: () => Promise<void>;
   setupPassphrase: (passphrase: string) => Promise<void>;
   unlock: (passphrase: string) => Promise<boolean>;
@@ -80,10 +99,13 @@ interface AppState {
   setCategories: (categories: Category[]) => void;
   setActiveTab: (tab: TabId) => void;
   finishOnboarding: () => void;
-  /** Set by the quick-add FAB; the transactions screen consumes and clears it. */
-  pendingQuickAdd: boolean;
-  requestQuickAdd: () => void;
-  clearQuickAdd: () => void;
+  /** The add-transaction form is open, over whichever screen is active. */
+  quickAddOpen: boolean;
+  /** Survives switching tabs. Memory only, and wiped on lock like saved data. */
+  txDraft: TransactionDraft | null;
+  openQuickAdd: () => void;
+  /** Saved or cancelled: the draft is done with. */
+  closeQuickAdd: () => void;
   saveSettings: (patch: Partial<Settings>) => Promise<void>;
   touchData: () => void;
   refreshSyncEmail: () => Promise<void>;
@@ -99,11 +121,14 @@ export const useAppStore = create<AppState>()((set) => ({
   settings: DEFAULT_SETTINGS,
   accounts: null,
   categories: null,
+  transactions: null,
+  transactionsEpoch: -1,
   dailyBudget: null,
   activeTab: 'dashboard',
   needsOnboarding: false,
   lastBackupAt: null,
-  pendingQuickAdd: false,
+  quickAddOpen: false,
+  txDraft: null,
   syncEmail: null,
   syncStatus: 'idle',
   lastSyncedAt: null,
@@ -113,6 +138,9 @@ export const useAppStore = create<AppState>()((set) => ({
   dirtyMarked: false,
   syncReplacedEdits: false,
   toast: null,
+  error: null,
+  loadFailed: false,
+  unreadable: 0,
 
   async init() {
     const [kdf, settingsRow, backupRow] = await Promise.all([
@@ -204,9 +232,16 @@ export const useAppStore = create<AppState>()((set) => ({
       lockStatus: 'locked',
       accounts: null,
       categories: null,
+      transactions: null,
+      transactionsEpoch: -1,
       dailyBudget: null,
       syncReplacedEdits: false,
       toast: null,
+      error: null,
+      loadFailed: false,
+      unreadable: 0,
+      quickAddOpen: false,
+      txDraft: null,
     });
   },
 
@@ -219,25 +254,28 @@ export const useAppStore = create<AppState>()((set) => ({
   },
 
   setActiveTab(tab) {
-    if (tab === useAppStore.getState().activeTab) return;
+    if (tab === useAppStore.getState().activeTab) {
+      set({ quickAddOpen: false });
+      return;
+    }
     // One history entry per screen so the phone's back button walks back
     // through them. A tab tapped while a form is open replaces the form's entry.
     const state = { tab };
     if ((history.state as { overlay?: boolean } | null)?.overlay) history.replaceState(state, '');
     else history.pushState(state, '');
-    set({ activeTab: tab });
+    set({ activeTab: tab, quickAddOpen: false });
   },
 
   finishOnboarding() {
     set({ needsOnboarding: false });
   },
 
-  requestQuickAdd() {
-    set({ pendingQuickAdd: true });
+  openQuickAdd() {
+    set({ quickAddOpen: true });
   },
 
-  clearQuickAdd() {
-    set({ pendingQuickAdd: false });
+  closeQuickAdd() {
+    set({ quickAddOpen: false, txDraft: null });
   },
 
   async saveSettings(patch) {
@@ -342,6 +380,8 @@ export const useAppStore = create<AppState>()((set) => ({
           syncReplacedEdits: dirty,
           accounts: null,
           categories: null,
+          transactions: null,
+          transactionsEpoch: -1,
           dailyBudget: await getDailyBudget(),
           settings: (settingsRow?.value as Settings) ?? DEFAULT_SETTINGS,
         });
@@ -399,7 +439,24 @@ export const useAppStore = create<AppState>()((set) => ({
 
 /** Confirm a completed action (saved, deleted, exported) without interrupting. */
 export function showToast(message: string): void {
-  useAppStore.setState({ toast: message });
+  useAppStore.setState({ toast: message, error: null });
+}
+
+/** Say that an action didn't go through. */
+export function showError(err: unknown): void {
+  const { name, inner } = (err ?? {}) as { name?: string; inner?: { name?: string } };
+  const full = [name, inner?.name].includes('QuotaExceededError'); // Dexie wraps some
+  useAppStore.setState({
+    toast: null,
+    error: full
+      ? 'That wasn’t saved: this device is out of storage. Free up some space, then try again.'
+      : 'Something went wrong and that didn’t finish. Please try again.',
+  });
+}
+
+/** For a failed read of saved data. One cut short by locking is not a failure. */
+export function reportLoadFailure(): void {
+  if (useAppStore.getState().lockStatus !== 'locked') useAppStore.setState({ loadFailed: true });
 }
 
 // Data-layer accessor (repo.ts in Phase 2): encrypt/decrypt without components
