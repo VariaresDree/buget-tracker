@@ -18,6 +18,7 @@ import {
   updateCategory,
   updateRecurringRule,
   updateTransaction,
+  updateTransfer,
 } from './repo';
 
 const initialState = useAppStore.getState();
@@ -321,5 +322,43 @@ describe('what syncing relies on', () => {
     const rule = await db.recurringRules.get(ruleId);
     await updateRecurringRule(ruleId, { amount: -5, note: 'm' });
     expect((await db.recurringRules.get(ruleId))?.amountEnc).toEqual(rule?.amountEnc);
+  });
+});
+
+describe('updateTransfer', () => {
+  async function seedTransfer() {
+    const from = await addAccount({ name: 'A', type: 'cash', startingBalance: 0 });
+    const to = await addAccount({ name: 'B', type: 'cash', startingBalance: 0 });
+    const input = { fromAccountId: from, toAccountId: to, amount: 500, date: '2026-07-01', note: 'x' };
+    return { from, to, input, group: await addTransfer(input) };
+  }
+
+  test('rewrites only what changed, on both sides', async () => {
+    const { input, group } = await seedTransfer();
+    const before = await db.transactions.toArray();
+    await updateTransfer(group, input);
+    expect(await db.transactions.toArray()).toEqual(before);
+    await updateTransfer(group, { ...input, date: '2026-07-02' });
+    const after = await db.transactions.toArray();
+    expect(after.map((t) => t.date)).toEqual(['2026-07-02', '2026-07-02']);
+    expect(after.map((t) => t.amountEnc)).toEqual(before.map((t) => t.amountEnc));
+  });
+
+  test('takes a different amount for each side', async () => {
+    const { from, to, input, group } = await seedTransfer();
+    await updateTransfer(group, { ...input, amount: 900, receivedAmount: 20 });
+    const amounts = Object.fromEntries((await listTransactions()).map((t) => [t.accountId, t.amount]));
+    expect(amounts).toEqual({ [from]: -900, [to]: 20 });
+  });
+
+  test('is whole again when a side is missing, or both were deleted elsewhere', async () => {
+    const { input, group } = await seedTransfer();
+    const [first] = await db.transactions.toArray();
+    await db.transactions.delete(first.id!);
+    await updateTransfer(group, input);
+    expect((await listTransactions()).map((t) => t.amount).sort()).toEqual([-500, 500]);
+    await db.transactions.clear();
+    await updateTransfer(group, input);
+    expect(await listTransactions()).toHaveLength(2);
   });
 });

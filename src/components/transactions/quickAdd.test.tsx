@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import {
-  addAccount, addCategory, addTransaction, commitImport, listTransactions,
+  addAccount, addCategory, addTransaction, addTransfer, commitImport, listTransactions,
 } from '../../db/repo';
 import { addDays, todayISO } from '../../lib/dates';
 import { useAppStore } from '../../store/useAppStore';
@@ -188,4 +188,112 @@ test('the amount says which currency it is in, when that is not the main one', a
   const user = await start();
   await openForm(user);
   expect(await screen.findByLabelText('Amount ($)')).toBeInTheDocument();
+});
+
+describe('transfers in quick add', () => {
+  const pick = (user: ReturnType<typeof userEvent.setup>) =>
+    user.click(screen.getByLabelText('Transfer'));
+
+  test('are one tap away, and saving returns to the screen', async () => {
+    const { wallet, bank } = await seed();
+    const user = await start();
+    await openForm(user);
+    await user.type(await screen.findByLabelText('Amount'), '300');
+    await pick(user);
+    expect(screen.getByLabelText('Amount')).toHaveValue('300'); // typed before switching
+    expect(screen.queryByLabelText('Category')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument();
+    await waitFor(async () => expect(await listTransactions()).toHaveLength(2));
+    const amounts = Object.fromEntries((await listTransactions()).map((t) => [t.accountId, t.amount]));
+    expect(amounts).toEqual({ [wallet]: -30000, [bank]: 30000 });
+  });
+
+  test('need a second account', async () => {
+    await unlockVault();
+    await addAccount({ name: 'Wallet', type: 'cash', startingBalance: 0 });
+    const user = await start();
+    await openForm(user);
+    await screen.findByLabelText('Expense');
+    expect(screen.queryByLabelText('Transfer')).not.toBeInTheDocument();
+  });
+
+  test('offer the routes used most, starting on the first', async () => {
+    const { wallet, bank } = await seed();
+    const gcash = await addAccount({ name: 'GCash', type: 'ewallet', startingBalance: 0 });
+    const move = (fromAccountId: number, toAccountId: number) =>
+      addTransfer({ fromAccountId, toAccountId, amount: 100, date: todayISO() });
+    await move(bank, gcash);
+    await move(bank, gcash);
+    await move(wallet, bank);
+    const user = await start();
+    await openForm(user);
+    await pick(user);
+
+    const routes = screen.getByRole('group', { name: 'Frequent transfers' });
+    expect(within(routes).getAllByRole('button').map((b) => b.textContent)).toEqual([
+      'Bank → GCash', 'Wallet → Bank',
+    ]);
+    expect(screen.getByLabelText('From')).toHaveDisplayValue('Bank');
+    expect(screen.getByLabelText('To')).toHaveDisplayValue('GCash');
+    await user.click(within(routes).getByRole('button', { name: 'Wallet → Bank' }));
+    expect(screen.getByLabelText('From')).toHaveDisplayValue('Wallet');
+    expect(screen.getByLabelText('To')).toHaveDisplayValue('Bank');
+  });
+
+  test('choosing the other side’s account swaps the two', async () => {
+    await seed();
+    const user = await start();
+    await openForm(user);
+    await pick(user);
+    await user.selectOptions(screen.getByLabelText('From'), 'Bank');
+    expect(screen.getByLabelText('To')).toHaveDisplayValue('Wallet');
+  });
+
+  test('the Transfer button on Transactions opens the same form', async () => {
+    await seed();
+    const user = await start();
+    await openTab(user, 'Transactions');
+    await user.click(await screen.findByRole('button', { name: 'Transfer' }));
+    expect(await screen.findByLabelText('Transfer')).toBeChecked();
+    // The + button afterwards starts on an expense again.
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await openForm(user);
+    expect(await screen.findByLabelText('Expense')).toBeChecked();
+  });
+});
+
+describe('Save & new', () => {
+  test('saves, keeps the form open and clears what differs each time', async () => {
+    const { bank } = await seed();
+    const food = await addCategory({ name: 'Food', type: 'expense', monthlyCap: null, color: '#f97316' });
+    const user = await start();
+    await openForm(user);
+    await user.selectOptions(await screen.findByLabelText('Account'), 'Bank');
+    await user.type(screen.getByLabelText('Amount'), '50');
+    await user.selectOptions(screen.getByLabelText('Category'), String(food));
+    await user.click(screen.getByRole('button', { name: 'Save & new' }));
+
+    await waitFor(() => expect(screen.getByLabelText('Amount')).toHaveValue(''));
+    expect(screen.getByLabelText('Amount')).toHaveFocus();
+    expect(screen.getByLabelText('Category')).toHaveValue('none');
+    expect(screen.getByLabelText('Account')).toHaveDisplayValue('Bank');
+    await user.type(screen.getByLabelText('Amount'), '70');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(async () => expect(await listTransactions()).toHaveLength(2));
+    expect((await listTransactions()).map((t) => [t.amount, t.accountId])).toEqual([
+      [-7000, bank], [-5000, bank],
+    ]);
+  });
+
+  test('keeps what was typed when something is missing', async () => {
+    await seed();
+    const user = await start();
+    await openForm(user);
+    await user.type(await screen.findByLabelText('Note'), 'lunch');
+    await user.click(screen.getByRole('button', { name: 'Save & new' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter an amount greater than zero.');
+    expect(screen.getByLabelText('Note')).toHaveValue('lunch');
+  });
 });
