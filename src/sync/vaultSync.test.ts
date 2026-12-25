@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import type { KdfParams } from '../db/db';
 import { encryptVault } from './vaultCrypto';
 import {
-  decideSync,
   syncNow,
   type RemoteVault,
   type SyncDeps,
@@ -19,6 +18,9 @@ function makeKey(): Promise<CryptoKey> {
 function fakeGateway(initial: RemoteVault | null = null): VaultGateway & { row: RemoteVault | null } {
   return {
     row: initial,
+    async version() {
+      return this.row?.version ?? null;
+    },
     async fetch() {
       return this.row;
     },
@@ -31,33 +33,21 @@ function fakeGateway(initial: RemoteVault | null = null): VaultGateway & { row: 
   };
 }
 
-describe('decideSync', () => {
-  test('push-initial when the server has no row', () => {
-    expect(decideSync(null, 0, false)).toBe('push-initial');
-  });
-  test('pull when the server is ahead', () => {
-    expect(decideSync({ ciphertext: '', kdf: KDF, version: 5 }, 3, false)).toBe('pull');
-  });
-  test('push-update when local is dirty at the same version', () => {
-    expect(decideSync({ ciphertext: '', kdf: KDF, version: 3 }, 3, true)).toBe('push-update');
-  });
-  test('noop when clean and in sync', () => {
-    expect(decideSync({ ciphertext: '', kdf: KDF, version: 3 }, 3, false)).toBe('noop');
-  });
-});
-
 describe('syncNow', () => {
   let key: CryptoKey;
   let deps: SyncDeps;
   let onVersion: ReturnType<typeof vi.fn>;
-  let importBackup: ReturnType<typeof vi.fn>;
-  let saveSafetyBackup: ReturnType<typeof vi.fn>;
+  let applyRemote: ReturnType<typeof vi.fn>;
+  const LOCAL = JSON.stringify({ tables: { accounts: ['local'] } });
+  const REMOTE = JSON.stringify({ tables: { accounts: ['remote'] } });
+  const stored = async (json: string, version: number): Promise<RemoteVault> => ({
+    ciphertext: await encryptVault(key, json), kdf: KDF, version,
+  });
 
   beforeEach(async () => {
     key = await makeKey();
     onVersion = vi.fn();
-    importBackup = vi.fn();
-    saveSafetyBackup = vi.fn();
+    applyRemote = vi.fn(async () => false); // nothing of ours left to upload
     deps = {
       gateway: fakeGateway(),
       sessionKey: key,
@@ -65,64 +55,72 @@ describe('syncNow', () => {
       deviceId: 'dev-A',
       localVersion: 0,
       dirty: true,
-      exportBackup: vi.fn(async () => JSON.stringify({ tables: { accounts: [] } })),
-      importBackup,
-      saveSafetyBackup,
+      exportBackup: vi.fn(async () => LOCAL),
+      applyRemote,
       onVersion,
     };
   });
 
-  test('pushes the initial vault to an empty server', async () => {
+  test('uploads to an empty server, even with nothing marked unsynced', async () => {
     const gw = deps.gateway as ReturnType<typeof fakeGateway>;
-    const result = await syncNow(deps);
-    expect(result).toEqual({ action: 'push-initial', version: 1 });
+    expect(await syncNow({ ...deps, dirty: false })).toEqual({ action: 'push', version: 1 });
     expect(gw.row?.version).toBe(1);
-    expect(onVersion).toHaveBeenCalledWith(1);
+    expect(onVersion).toHaveBeenCalledWith(1, LOCAL, false);
   });
 
-  test('pushes an update when dirty and in sync', async () => {
-    const gw = fakeGateway({ ciphertext: 'x', kdf: KDF, version: 4 });
-    const result = await syncNow({ ...deps, gateway: gw, localVersion: 4, dirty: true });
-    expect(result).toEqual({ action: 'push-update', version: 5 });
-    expect(gw.row?.version).toBe(5);
+  test('uploads changes when the server has nothing new', async () => {
+    const gw = fakeGateway(await stored(REMOTE, 4));
+    const result = await syncNow({ ...deps, gateway: gw, localVersion: 4 });
+    expect(result).toEqual({ action: 'push', version: 5 });
+    expect(applyRemote).not.toHaveBeenCalled();
   });
 
-  test('does nothing when clean and in sync', async () => {
-    const gw = fakeGateway({ ciphertext: 'x', kdf: KDF, version: 4 });
+  test('with nothing to do, only the version number is downloaded', async () => {
+    const gw = fakeGateway(await stored(REMOTE, 4));
+    const fetch = vi.spyOn(gw, 'fetch');
     const result = await syncNow({ ...deps, gateway: gw, localVersion: 4, dirty: false });
     expect(result.action).toBe('noop');
+    expect(fetch).not.toHaveBeenCalled();
     expect(onVersion).not.toHaveBeenCalled();
   });
 
-  test('pulls and imports when the server is ahead, backing up first', async () => {
-    const remoteJson = JSON.stringify({ tables: { accounts: ['remote'] } });
-    const gw = fakeGateway({ ciphertext: await encryptVault(key, remoteJson), kdf: KDF, version: 9 });
-    const result = await syncNow({ ...deps, gateway: gw, localVersion: 2, dirty: true });
-
+  test('brings in what another device uploaded', async () => {
+    const gw = fakeGateway(await stored(REMOTE, 9));
+    const result = await syncNow({ ...deps, gateway: gw, localVersion: 2, dirty: false });
     expect(result).toEqual({ action: 'pull', version: 9 });
-    expect(saveSafetyBackup).toHaveBeenCalledBefore(importBackup);
-    expect(importBackup).toHaveBeenCalledWith(remoteJson);
-    expect(onVersion).toHaveBeenCalledWith(9);
+    expect(applyRemote).toHaveBeenCalledWith(REMOTE);
+    expect(onVersion).toHaveBeenCalledWith(9, REMOTE, false);
+    expect(gw.row?.version).toBe(9);
   });
 
-  test('recovers from a push conflict by pulling the winning version', async () => {
-    // Server jumps to a newer version between our fetch and push.
-    const remoteJson = JSON.stringify({ tables: { accounts: ['winner'] } });
-    let fetched = false;
-    const gw: VaultGateway = {
-      async fetch() {
-        if (!fetched) {
-          fetched = true;
-          return { ciphertext: 'stale', kdf: KDF, version: 4 };
-        }
-        return { ciphertext: await encryptVault(key, remoteJson), kdf: KDF, version: 5 };
-      },
-      async push() {
-        return { ok: false }; // conflict
-      },
+  test('with changes on both sides, merges and uploads the result', async () => {
+    const gw = fakeGateway(await stored(REMOTE, 9));
+    applyRemote.mockResolvedValue(true);
+    const result = await syncNow({ ...deps, gateway: gw, localVersion: 2 });
+    expect(result).toEqual({ action: 'merge', version: 10 });
+    expect(onVersion.mock.calls).toEqual([[9, REMOTE, true], [10, LOCAL, false]]);
+  });
+
+  test('an upload that loses a race merges the winner and tries again', async () => {
+    const gw = fakeGateway(await stored(LOCAL, 4));
+    const push = gw.push.bind(gw);
+    let raced = false;
+    gw.push = async (row) => {
+      if (!raced) {
+        raced = true;
+        gw.row = await stored(REMOTE, 5); // the other device got there first
+      }
+      return push(row);
     };
-    const result = await syncNow({ ...deps, gateway: gw, localVersion: 4, dirty: true });
-    expect(result.action).toBe('pull');
-    expect(importBackup).toHaveBeenCalledWith(remoteJson);
+    applyRemote.mockResolvedValue(true);
+    const result = await syncNow({ ...deps, gateway: gw, localVersion: 4 });
+    expect(result).toEqual({ action: 'merge', version: 6 });
+    expect(applyRemote).toHaveBeenCalledWith(REMOTE);
+  });
+
+  test('gives up on a server that keeps refusing', async () => {
+    const gw = fakeGateway(await stored(LOCAL, 4));
+    gw.push = async () => ({ ok: false });
+    await expect(syncNow({ ...deps, gateway: gw, localVersion: 4 })).rejects.toThrow();
   });
 });

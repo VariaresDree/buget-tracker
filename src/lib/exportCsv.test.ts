@@ -4,7 +4,8 @@ import type { Account, Category, Transaction } from '../db/repo';
 import { transactionsCsv } from './exportCsv';
 
 const accounts: Account[] = [
-  { id: 1, name: 'Wallet', type: 'cash', startingBalance: 0, archived: false, createdAt: 0 },
+  { id: 1, name: 'Wallet', type: 'cash', currency: null, startingBalance: 0, archived: false, createdAt: 0 },
+  { id: 2, name: 'Wise', type: 'bank', currency: 'USD', startingBalance: 0, archived: false, createdAt: 0 },
 ];
 const categories: Category[] = [
   { id: 5, name: 'Food, Dining', type: 'expense', monthlyCap: null, color: '#fff', archived: false, parentId: null, icon: null },
@@ -22,16 +23,19 @@ test('writes readable rows with names, decimal amounts, and quoted text', () => 
       tx({ categoryId: 6, amount: -100 }),
       tx({ amount: 500000 }),
       tx({ amount: -100000, transferGroupId: 'g1' }),
+      tx({ accountId: 2, amount: -999 }),
     ],
     accounts,
     categories,
+    'PHP',
   );
   expect(Papa.parse(csv).data).toEqual([
-    ['Date', 'Account', 'Group', 'Category', 'Amount', 'Note'],
-    ['2026-07-10', 'Wallet', 'Food, Dining', 'Food, Dining', '-25.50', 'lunch "special"'],
-    ['2026-07-10', 'Wallet', 'Food, Dining', 'Groceries', '-1.00', ''],
-    ['2026-07-10', 'Wallet', '', '', '5000.00', ''],
-    ['2026-07-10', 'Wallet', 'Transfer', 'Transfer', '-1000.00', ''],
+    ['Date', 'Account', 'Group', 'Category', 'Amount', 'Currency', 'Note'],
+    ['2026-07-10', 'Wallet', 'Food, Dining', 'Food, Dining', '-25.50', 'PHP', 'lunch "special"'],
+    ['2026-07-10', 'Wallet', 'Food, Dining', 'Groceries', '-1.00', 'PHP', ''],
+    ['2026-07-10', 'Wallet', '', '', '5000.00', 'PHP', ''],
+    ['2026-07-10', 'Wallet', 'Transfer', 'Transfer', '-1000.00', 'PHP', ''],
+    ['2026-07-10', 'Wise', '', '', '-9.99', 'USD', ''],
   ]);
 });
 
@@ -40,7 +44,8 @@ test('neutralises notes a spreadsheet would run as a formula', () => {
     [tx({ note: '=HYPERLINK("http://x")' }), tx({ note: '-2+3' })],
     accounts,
     categories,
+    'PHP',
   );
-  const notes = (Papa.parse(csv).data as string[][]).slice(1).map((r) => r[5]);
+  const notes = (Papa.parse(csv).data as string[][]).slice(1).map((r) => r[6]);
   expect(notes).toEqual(["'=HYPERLINK(\"http://x\")", "'-2+3"]);
 });

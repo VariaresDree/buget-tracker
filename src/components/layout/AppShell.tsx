@@ -23,6 +23,7 @@ import TransactionForm from '../transactions/TransactionForm';
 import TransactionsScreen from '../transactions/TransactionsScreen';
 import ErrorNotice from './ErrorNotice';
 import MoreScreen from './MoreScreen';
+import SyncBadge from './SyncBadge';
 import SyncNotice from './SyncNotice';
 import TabBar from './TabBar';
 import Toast from './Toast';
@@ -123,9 +124,12 @@ export default function AppShell() {
       </a>
       <header className="app-header">
         <h1>Budget Tracker</h1>
-        <button className="icon-btn" aria-label="Lock" onClick={lockNow}>
-          <Lock size={20} aria-hidden="true" />
-        </button>
+        <div className="header-actions">
+          <SyncBadge />
+          <button className="icon-btn" aria-label="Lock" onClick={lockNow}>
+            <Lock size={20} aria-hidden="true" />
+          </button>
+        </div>
       </header>
       <main className="app-main" id="main" tabIndex={-1}>
         <ErrorNotice />

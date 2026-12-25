@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useBusy } from '../../hooks/useBusy';
 import { addTransfer, type Account } from '../../db/repo';
 import { todayISO } from '../../lib/dates';
+import { useSymbolOf } from '../../hooks/useSymbolOf';
 import { parseAmountInput } from '../../lib/money';
 import FormHeader from '../common/FormHeader';
 import FieldError, { useFieldError } from '../common/FieldError';
@@ -16,6 +17,10 @@ export default function TransferForm({ accounts, onDone }: Props) {
   const [fromId, setFromId] = useState<number>(accounts[0].id);
   const [toId, setToId] = useState<number>(accounts[1]?.id ?? accounts[0].id);
   const [amountInput, setAmountInput] = useState('');
+  const [receivedInput, setReceivedInput] = useState('');
+  const symbolOf = useSymbolOf();
+  const [sentSymbol, receivedSymbol] = [symbolOf(fromId), symbolOf(toId)];
+  const converts = sentSymbol !== receivedSymbol;
   const [date, setDate] = useState(todayISO());
   const [note, setNote] = useState('');
   const { error, fail, invalid } = useFieldError();
@@ -40,7 +45,14 @@ export default function TransferForm({ accounts, onDone }: Props) {
       fail('transfer-to', 'Choose two different accounts.');
       return;
     }
-    await addTransfer({ fromAccountId: fromId, toAccountId: toId, amount: parsed, date, note });
+    const receivedAmount = converts ? parseAmountInput(receivedInput) : parsed;
+    if (receivedAmount === null || receivedAmount <= 0) {
+      fail('transfer-received', 'Enter the amount received.');
+      return;
+    }
+    await addTransfer({
+      fromAccountId: fromId, toAccountId: toId, amount: parsed, receivedAmount, date, note,
+    });
     showToast('Transfer saved');
     onDone();
   }
@@ -71,7 +83,9 @@ export default function TransferForm({ accounts, onDone }: Props) {
         {accountOptions}
       </select>
       <FieldError error={error} field="transfer-to" />
-      <label htmlFor="transfer-amount">Amount</label>
+      <label htmlFor="transfer-amount">
+        {converts ? `Amount sent (${sentSymbol.trim()})` : 'Amount'}
+      </label>
       <input
         id="transfer-amount" {...invalid('transfer-amount')}
         inputMode="decimal"
@@ -80,6 +94,19 @@ export default function TransferForm({ accounts, onDone }: Props) {
         onChange={(e) => setAmountInput(e.target.value)}
       />
       <FieldError error={error} field="transfer-amount" />
+      {converts && (
+        <>
+          <label htmlFor="transfer-received">Amount received ({receivedSymbol.trim()})</label>
+          <input
+            id="transfer-received" {...invalid('transfer-received')}
+            inputMode="decimal"
+            placeholder="0.00"
+            value={receivedInput}
+            onChange={(e) => setReceivedInput(e.target.value)}
+          />
+          <FieldError error={error} field="transfer-received" />
+        </>
+      )}
       <label htmlFor="transfer-date">Date</label>
       <input
         id="transfer-date" {...invalid('transfer-date')}

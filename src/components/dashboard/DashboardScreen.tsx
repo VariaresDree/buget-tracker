@@ -3,10 +3,12 @@ import { ChevronLeft, ChevronRight, Target } from 'lucide-react';
 import type { Category } from '../../db/repo';
 import { useAccounts } from '../../hooks/useAccounts';
 import { useCategories } from '../../hooks/useCategories';
+import { useSymbolOf } from '../../hooks/useSymbolOf';
 import { computeBalances } from '../../lib/balances';
 import { budgetRows, categorySpend, monthTotals } from '../../lib/budgets';
 import { groupCategories, rollUpSpend } from '../../lib/categoryTree';
 import { pieData } from '../../lib/charts';
+import { currencySymbol, isForeign, mainSpending } from '../../lib/currency';
 import { addMonths, formatMonth, monthOf, todayISO } from '../../lib/dates';
 import { useAppStore } from '../../store/useAppStore';
 import EmptyState from '../common/EmptyState';
@@ -15,6 +17,7 @@ import AccountChips from './AccountChips';
 import BackupNudge from './BackupNudge';
 import BalanceHero from './BalanceHero';
 import BudgetBar from './BudgetBar';
+import ComingUp from './ComingUp';
 import DailyTracker from './DailyTracker';
 
 // The chart library is over a third of the app's code. AppShell fetches it early.
@@ -27,7 +30,14 @@ export default function DashboardScreen() {
   const symbol = useAppStore((s) => s.settings.currencySymbol);
   const setActiveTab = useAppStore((s) => s.setActiveTab);
   const [month, setMonth] = useState(() => monthOf(todayISO()));
-  const transactions = useAppStore((s) => s.transactions);
+  const main = useAppStore((s) => s.settings.currencyCode);
+  const symbolOf = useSymbolOf();
+  const allTransactions = useAppStore((s) => s.transactions);
+  // Budgets, charts and totals are in the main currency, so they count only that.
+  const transactions = useMemo(
+    () => allTransactions && mainSpending(allTransactions, accounts, main),
+    [allTransactions, accounts, main],
+  );
   const accountsLoaded = useAppStore((s) => s.accounts !== null);
 
   const spend = useMemo(
@@ -57,14 +67,29 @@ export default function DashboardScreen() {
   }, [categories, rowById]);
   const uncategorized = rolled.get(null) ?? 0;
   const balances = useMemo(
-    () => transactions && computeBalances(accounts, transactions),
-    [accounts, transactions],
+    () => allTransactions && computeBalances(accounts, allTransactions),
+    [accounts, allTransactions],
   );
   const totalBalance = useMemo(
     () =>
-      balances && accountsLoaded ? [...balances.values()].reduce((sum, b) => sum + b, 0) : null,
-    [accountsLoaded, balances],
+      balances && accountsLoaded
+        ? accounts.reduce((sum, a) => (isForeign(a, main) ? sum : sum + balances.get(a.id)!), 0)
+        : null,
+    [accounts, accountsLoaded, balances, main],
   );
+  const others = useMemo(() => {
+    const codes = new Set(accounts.filter((a) => isForeign(a, main)).map((a) => a.currency!));
+    return [...codes].sort().map((code) => {
+      const held = accounts.filter((a) => a.currency === code);
+      const rows = (allTransactions ?? []).filter((t) => held.some((a) => a.id === t.accountId));
+      return {
+        code,
+        symbol: currencySymbol(code),
+        balance: held.reduce((sum, a) => sum + (balances?.get(a.id) ?? 0), 0),
+        spent: monthTotals(rows, month).expense,
+      };
+    });
+  }, [accounts, allTransactions, balances, main, month]);
   const slices = useMemo(() => pieData(categories, rolled), [categories, rolled]);
 
   function barProps({ id, name, color }: Category) {
@@ -102,9 +127,15 @@ export default function DashboardScreen() {
         income={totals?.income ?? null}
         expense={totals?.expense ?? null}
         symbol={symbol}
+        others={balances ? others : []}
       />
 
-      <AccountChips accounts={accounts} balances={balances} symbol={symbol} />
+      <AccountChips accounts={accounts} balances={balances} symbolOf={symbolOf} />
+      {others.length > 0 && (
+        <p className="muted">Budgets and charts count {main} only.</p>
+      )}
+
+      <ComingUp categories={categories} symbolOf={symbolOf} />
 
       {transactions !== null && (
         <DailyTracker

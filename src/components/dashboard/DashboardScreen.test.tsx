@@ -1,8 +1,10 @@
 import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, test } from 'vitest';
-import { addAccount, addCategory, addTransaction } from '../../db/repo';
-import { addMonths, formatMonth, monthOf, todayISO } from '../../lib/dates';
+import {
+  addAccount, addCategory, addRecurringRule, addTransaction, updateRecurringRule,
+} from '../../db/repo';
+import { addDays, addMonths, formatMonth, monthOf, todayISO } from '../../lib/dates';
 import { useAppStore } from '../../store/useAppStore';
 import { renderApp, resetApp, unlockVault } from '../../test/helpers';
 
@@ -166,5 +168,39 @@ describe('DashboardScreen', () => {
     await addTransaction({ date: todayISO(), accountId: acct, amount: -7700, note: 'from phone' });
     act(() => useAppStore.setState({ syncVersion: 5 })); // what a finished sync changes
     expect(await screen.findByText('from phone')).toBeInTheDocument();
+  });
+
+  test('shows the net of the month, with its sign', async () => {
+    await unlockVault();
+    const acct = await addAccount({ name: 'Wallet', type: 'cash', startingBalance: 500000 });
+    await addTransaction({ date: todayISO(), accountId: acct, amount: 100000 });
+    await addTransaction({ date: todayISO(), accountId: acct, amount: -130000 });
+    await renderApp();
+    const net = (await screen.findByText('Net')).closest('.hero-pill')! as HTMLElement;
+    expect(await within(net).findByText('-₱300.00')).toBeInTheDocument();
+  });
+
+  test('lists what is due in the next seven days, soonest first', async () => {
+    await unlockVault();
+    const accountId = await addAccount({ name: 'Wallet', type: 'cash', startingBalance: 0 });
+    const rule = { accountId, categoryId: null, freq: 'monthly', interval: 1, endDate: null } as const;
+    const due = (days: number, note: string, amount: number) => {
+      const date = addDays(todayISO(), days);
+      return addRecurringRule({ ...rule, note, amount, startDate: date, nextRunDate: date });
+    };
+    await due(7, 'Internet', -150000);
+    await due(1, 'Rent', -900000);
+    await due(8, 'Too far off', -100);
+    await updateRecurringRule(await due(2, 'Paused one', -100), { active: false });
+    const user = userEvent.setup();
+    await renderApp();
+
+    const list = await screen.findByRole('list', { name: 'Coming up' });
+    const rows = within(list).getAllByRole('listitem');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent(/Rent.*Tomorrow.*-₱9,000\.00/);
+    expect(rows[1]).toHaveTextContent(/Internet/);
+    await user.click(screen.getByRole('button', { name: 'All recurring' }));
+    expect(useAppStore.getState().activeTab).toBe('recurring');
   });
 });

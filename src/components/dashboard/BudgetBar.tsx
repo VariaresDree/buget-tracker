@@ -17,7 +17,7 @@ export default function BudgetBar({
   name, color, spent, cap, remaining, over, symbol, children,
 }: Props) {
   const pct = cap === null || cap === 0 ? 0 : Math.min(100, (spent / cap) * 100);
-  const near = !over && pct >= 90;
+  const near = !over && pct >= 80;
 
   return (
     <li className={over ? 'budget-row over' : 'budget-row'}>
@@ -55,7 +55,7 @@ export default function BudgetBar({
             {over
               ? `Over by ${formatMoney(-(remaining ?? 0), symbol)}`
               : `${formatMoney(remaining ?? 0, symbol)} left`}
-            {near && (remaining === 0 ? ' · cap reached' : ' · almost at the cap')}
+            {near && (remaining === 0 ? ' · cap reached' : ` · ${Math.floor(pct)}% used`)}
           </span>
         </>
       ) : (

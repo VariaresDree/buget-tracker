@@ -7,6 +7,7 @@ import {
   runDueRecurring,
   updateRecurringRule,
   type Account,
+  type Category,
   type RecurringRule,
 } from '../../db/repo';
 import { useCategories } from '../../hooks/useCategories';
@@ -28,6 +29,11 @@ interface Props {
 /** True once a rule has passed its end date; it logs nothing until that moves. */
 export function hasEnded(rule: Pick<RecurringRule, 'nextRunDate' | 'endDate'>): boolean {
   return rule.endDate !== null && rule.nextRunDate > rule.endDate;
+}
+
+export function ruleTitle(rule: RecurringRule, categories: Category[]): string {
+  const category = categories.find((c) => c.id === rule.categoryId);
+  return rule.note || category?.name || 'Recurring transaction';
 }
 
 export default function RecurringForm({ accounts, rule, onDone, onDelete }: Props) {

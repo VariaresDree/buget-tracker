@@ -2,6 +2,7 @@
 // and receive plaintext; envelope crypto happens here, using the session key
 // (throws while the vault is locked, so nothing plaintext can ever be written).
 
+import Dexie, { type Transaction as DbTransaction } from 'dexie';
 import {
   decryptField,
   encryptField,
@@ -21,6 +22,7 @@ import type { ColumnMapping, DateOrder, DecimalStyle } from '../lib/csv/normaliz
 import type { Encoding } from '../lib/csv/parse';
 import { computeCatchUp } from '../lib/recurrence';
 import { addDays, todayISO } from '../lib/dates';
+import { mergeVaults, sameRow, sameVault, VAULT_TABLES, type Row, type VaultData } from '../sync/mergeVault';
 import {
   db,
   type AccountRow,
@@ -33,21 +35,64 @@ import {
   type RecurringRuleRow,
   type TransactionRow,
 } from './db';
+import { newId } from './ids';
 
-// Mark the vault dirty on any data-table write so auto-sync knows to push.
+/** Set on a transaction that moves rows as they are, so it is not taken for an edit. */
+type VaultTransaction = DbTransaction & { keepStamps?: boolean };
+
+// Mark the vault dirty on any data-table write so auto-sync knows to push, and give
+// rows what merging needs: an id no other device hands out, and the time of the edit.
 // Table hooks cover every mutation (manual, import, recurring, restore) without
 // touching each function. touchData is just a counter bump — cheap and safe.
-for (const table of [db.accounts, db.categories, db.transactions, db.recurringRules]) {
+for (const name of VAULT_TABLES) {
+  const table = db.table(name);
   const touch = () => useAppStore.getState().touchData();
-  table.hook('creating', touch);
-  table.hook('updating', touch);
+  table.hook('creating', (id) => {
+    touch();
+    return id ?? newId();
+  });
+  table.hook('updating', (changes, _id, _row, tx: VaultTransaction) => {
+    if (Object.keys(changes).length === 0) return undefined; // saved as it was
+    touch();
+    return tx.keepStamps ? undefined : { updatedAt: Date.now() };
+  });
   table.hook('deleting', touch);
+}
+
+// Fields already decrypted under a session key, by ciphertext, so reloading the
+// history only decrypts what changed. Goes away with the key when the app locks.
+const opened = new WeakMap<CryptoKey, Map<string, string>>();
+
+async function openField(key: CryptoKey, env: Envelope): Promise<string> {
+  let fields = opened.get(key);
+  if (!fields) opened.set(key, (fields = new Map()));
+  const id = env.iv + env.ct;
+  const known = fields.get(id);
+  if (known !== undefined) return known;
+  const plain = await decryptField(key, env);
+  fields.set(id, plain);
+  return plain;
+}
+
+/**
+ * Encrypt a value that may not have changed. If it didn't, its envelope stays: a new
+ * one always looks different, and sync would take that for an edit of this field.
+ */
+async function sealAgain(
+  key: CryptoKey,
+  stored: Envelope | null | undefined,
+  plain: string,
+): Promise<Envelope> {
+  const current = stored && (await openField(key, stored).catch(() => null));
+  return stored && current === plain ? stored : encryptField(key, plain);
 }
 
 export interface Account {
   id: number;
   name: string;
   type: AccountType;
+  /** ISO code; null = the main one, from Settings. */
+  currency: string | null;
   startingBalance: number;
   archived: boolean;
   createdAt: number;
@@ -72,6 +117,7 @@ export interface NewAccount {
   name: string;
   type: AccountType;
   startingBalance: number;
+  currency?: string | null;
 }
 
 export async function addAccount(input: NewAccount): Promise<number> {
@@ -79,6 +125,7 @@ export async function addAccount(input: NewAccount): Promise<number> {
   return db.accounts.add({
     name: input.name,
     type: input.type,
+    currency: input.currency ?? null,
     startingBalanceEnc: await encryptField(key, String(input.startingBalance)),
     archived: false,
     createdAt: Date.now(),
@@ -93,8 +140,10 @@ export async function updateAccount(
   const changes: Partial<AccountRow> = {};
   if (patch.name !== undefined) changes.name = patch.name;
   if (patch.type !== undefined) changes.type = patch.type;
+  if (patch.currency !== undefined) changes.currency = patch.currency;
   if (patch.startingBalance !== undefined) {
-    changes.startingBalanceEnc = await encryptField(key, String(patch.startingBalance));
+    const stored = (await db.accounts.get(id))?.startingBalanceEnc;
+    changes.startingBalanceEnc = await sealAgain(key, stored, String(patch.startingBalance));
   }
   await db.accounts.update(id, changes);
 }
@@ -127,6 +176,7 @@ export async function listAccounts(): Promise<Account[]> {
       id: row.id!,
       name: row.name,
       type: row.type,
+      currency: row.currency ?? null,
       startingBalance: Number(await decryptField(key, row.startingBalanceEnc)),
       archived: row.archived,
       createdAt: row.createdAt,
@@ -183,8 +233,9 @@ export async function updateCategory(
   if (patch.parentId !== undefined) changes.parentId = patch.parentId;
   if (patch.icon !== undefined) changes.icon = patch.icon;
   if (patch.monthlyCap !== undefined) {
+    const stored = (await db.categories.get(id))?.monthlyCapEnc;
     changes.monthlyCapEnc =
-      patch.monthlyCap === null ? null : await encryptField(key, String(patch.monthlyCap));
+      patch.monthlyCap === null ? null : await sealAgain(key, stored, String(patch.monthlyCap));
   }
   await db.categories.update(id, changes);
 }
@@ -261,22 +312,26 @@ export async function addTransaction(input: NewTransaction): Promise<number> {
   });
 }
 
+/** False when there is no such transaction any more (deleted on another device). */
 export async function updateTransaction(
   id: number,
   patch: Partial<NewTransaction>,
-): Promise<void> {
+): Promise<boolean> {
   const key = getSessionKey();
+  const stored = await db.transactions.get(id);
+  if (!stored) return false;
   const changes: Partial<TransactionRow> = {};
   if (patch.date !== undefined) changes.date = patch.date;
   if (patch.accountId !== undefined) changes.accountId = patch.accountId;
   if (patch.categoryId !== undefined) changes.categoryId = patch.categoryId;
   if (patch.amount !== undefined) {
-    changes.amountEnc = await encryptField(key, String(patch.amount));
+    changes.amountEnc = await sealAgain(key, stored.amountEnc, String(patch.amount));
   }
   if (patch.note !== undefined) {
-    changes.noteEnc = await encryptField(key, patch.note);
+    changes.noteEnc = await sealAgain(key, stored.noteEnc, patch.note);
   }
   await db.transactions.update(id, changes);
+  return true;
 }
 
 /** Deleting a transfer leg deletes its counterpart too. */
@@ -291,21 +346,6 @@ export async function deleteTransaction(id: number): Promise<void> {
       await db.transactions.delete(id);
     }
   });
-}
-
-// Fields already decrypted under a session key, by ciphertext, so reloading the
-// history only decrypts what changed. Goes away with the key when the app locks.
-const opened = new WeakMap<CryptoKey, Map<string, string>>();
-
-async function openField(key: CryptoKey, env: Envelope): Promise<string> {
-  let fields = opened.get(key);
-  if (!fields) opened.set(key, (fields = new Map()));
-  const id = env.iv + env.ct;
-  const known = fields.get(id);
-  if (known !== undefined) return known;
-  const plain = await decryptField(key, env);
-  fields.set(id, plain);
-  return plain;
 }
 
 export interface TransactionFilter {
@@ -455,8 +495,13 @@ export async function updateRecurringRule(
   for (const field of ['accountId', 'categoryId', 'freq', 'interval', 'startDate', 'nextRunDate', 'endDate', 'active'] as const) {
     if (patch[field] !== undefined) (changes as Record<string, unknown>)[field] = patch[field];
   }
-  if (patch.amount !== undefined) changes.amountEnc = await encryptField(key, String(patch.amount));
-  if (patch.note !== undefined) changes.noteEnc = await encryptField(key, patch.note);
+  const stored = await db.recurringRules.get(id);
+  if (patch.amount !== undefined) {
+    changes.amountEnc = await sealAgain(key, stored?.amountEnc, String(patch.amount));
+  }
+  if (patch.note !== undefined) {
+    changes.noteEnc = await sealAgain(key, stored?.noteEnc, patch.note);
+  }
   await db.recurringRules.update(id, changes);
 }
 
@@ -605,51 +650,73 @@ const BACKUP_FORMAT = 'budget-tracker-backup';
  * needed: this copies raw rows without decrypting.
  */
 export async function exportBackup(): Promise<string> {
-  const [accounts, categories, transactions, recurringRules, importPresets, meta] =
-    await Promise.all([
-      db.accounts.toArray(),
-      db.categories.toArray(),
-      db.transactions.toArray(),
-      db.recurringRules.toArray(),
-      db.importPresets.toArray(),
-      db.meta.toArray(),
-    ]);
-  // Device-local bookkeeping stays out: the snapshot would otherwise nest a
-  // full copy of the previous vault inside every backup and synced blob.
-  const portableMeta = meta.filter((row) => row.key !== 'sync-safety' && row.key !== 'dirty');
   return JSON.stringify({
     format: BACKUP_FORMAT,
     schemaVersion: db.verno, // Dexie's live schema version, not the stale meta row
-
     exportedAt: new Date().toISOString(),
-    meta: portableMeta,
-    tables: { accounts, categories, transactions, recurringRules, importPresets },
+    ...(await readVault()),
   });
 }
 
-/** Replace all data with a backup's contents. The app must re-lock afterward. */
-export async function importBackup(json: string): Promise<void> {
+async function readVault(): Promise<VaultData> {
+  const [meta, ...rows] = await Promise.all([
+    // Device-local bookkeeping stays out: the snapshot would otherwise nest a
+    // full copy of the previous vault inside every backup and synced blob.
+    db.meta.where('key').noneOf(['sync-safety', 'sync-base', 'dirty']).toArray(),
+    ...VAULT_TABLES.map((name) => db.table<Row>(name).toArray()),
+  ]);
+  return { meta, tables: tablesFrom((_name, i) => rows[i]) };
+}
+
+function tablesFrom(rowsOf: (name: (typeof VAULT_TABLES)[number], i: number) => Row[]) {
+  return Object.fromEntries(
+    VAULT_TABLES.map((name, i) => [name, rowsOf(name, i)]),
+  ) as VaultData['tables'];
+}
+
+function parseVault(json: string): VaultData {
   const parsed = JSON.parse(json);
   if (parsed?.format !== BACKUP_FORMAT || !parsed.tables || !parsed.meta) {
     throw new Error('Not a valid budget-tracker backup file.');
   }
-  const { accounts, categories, transactions, recurringRules, importPresets } = parsed.tables;
-  await db.transaction(
-    'rw',
-    [db.meta, db.accounts, db.categories, db.transactions, db.recurringRules, db.importPresets],
-    async () => {
-      await Promise.all([
-        db.meta.clear(), db.accounts.clear(), db.categories.clear(),
-        db.transactions.clear(), db.recurringRules.clear(), db.importPresets.clear(),
-      ]);
-      await db.meta.bulkPut(parsed.meta);
-      await db.accounts.bulkPut(accounts ?? []);
-      await db.categories.bulkPut(categories ?? []);
-      await db.transactions.bulkPut(transactions ?? []);
-      await db.recurringRules.bulkPut(recurringRules ?? []);
-      await db.importPresets.bulkPut(importPresets ?? []);
-    },
-  );
+  // Older backups lack the tables added since.
+  return { meta: parsed.meta, tables: tablesFrom((name) => parsed.tables[name] ?? []) };
+}
+
+/** Replace all data with a backup's contents. The app must re-lock afterward. */
+export async function importBackup(json: string): Promise<void> {
+  const { meta, tables } = parseVault(json);
+  await db.transaction('rw', db.tables, async () => {
+    await Promise.all(db.tables.map((table) => table.clear()));
+    await db.meta.bulkPut(meta);
+    for (const name of VAULT_TABLES) await db.table<Row>(name).bulkPut(tables[name]);
+  });
+}
+
+/**
+ * Bring in the server's copy without losing what changed here since `baseJson`, the
+ * last copy both agreed on. True if this device now has something the server lacks.
+ */
+export async function mergeBackup(remoteJson: string, baseJson: string): Promise<boolean> {
+  const remote = parseVault(remoteJson);
+  const base = parseVault(baseJson);
+  // One transaction, so nothing saved meanwhile can slip between reading and writing.
+  return db.transaction('rw', db.tables, async () => {
+    (Dexie.currentTransaction as VaultTransaction).keepStamps = true;
+    const local = await readVault();
+    const merged = mergeVaults(base, local, remote);
+    for (const name of VAULT_TABLES) {
+      const table = db.table<Row>(name);
+      const before = new Map(local.tables[name].map((row) => [row.id, row]));
+      const after = new Set(merged.tables[name].map((row) => row.id));
+      await table.bulkDelete([...before.keys()].filter((id) => !after.has(id)));
+      await table.bulkPut(merged.tables[name].filter((row) => !sameRow(before.get(row.id), row)));
+    }
+    const kept = new Set(merged.meta.map((row) => row.key));
+    await db.meta.bulkDelete(local.meta.map((row) => row.key).filter((key) => !kept.has(key)));
+    await db.meta.bulkPut(merged.meta);
+    return !sameVault(merged, remote);
+  });
 }
 
 // --- change passphrase ---
@@ -712,6 +779,7 @@ export async function changePassphrase(
     'rw',
     [db.accounts, db.categories, db.transactions, db.recurringRules, db.meta],
     async () => {
+      (Dexie.currentTransaction as VaultTransaction).keepStamps = true;
       await db.accounts.bulkPut(accounts);
       await db.categories.bulkPut(categories);
       await db.transactions.bulkPut(transactions);
@@ -733,6 +801,8 @@ export interface NewTransfer {
   fromAccountId: number;
   toAccountId: number;
   amount: number; // positive minor units
+  /** What arrived, when the two accounts are in different currencies. */
+  receivedAmount?: number;
   date: string;
   note?: string;
 }
@@ -744,7 +814,7 @@ export async function addTransfer(input: NewTransfer): Promise<string> {
   const noteEncOut = await encryptField(key, input.note ?? '');
   const noteEncIn = await encryptField(key, input.note ?? '');
   const outAmountEnc = await encryptField(key, String(-input.amount));
-  const inAmountEnc = await encryptField(key, String(input.amount));
+  const inAmountEnc = await encryptField(key, String(input.receivedAmount ?? input.amount));
 
   await db.transaction('rw', db.transactions, async () => {
     await db.transactions.bulkAdd([

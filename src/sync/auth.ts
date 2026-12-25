@@ -18,8 +18,9 @@ export async function signOut(): Promise<void> {
   await (await getSupabase()).auth.signOut();
 }
 
-/** Current signed-in email, or null. */
+/** Current signed-in email, or null. Throws if the sign-in couldn't be renewed. */
 export async function currentEmail(): Promise<string | null> {
-  const { data } = await (await getSupabase()).auth.getSession();
+  const { data, error } = await (await getSupabase()).auth.getSession();
+  if (error) throw error;
   return data.session?.user.email ?? null;
 }

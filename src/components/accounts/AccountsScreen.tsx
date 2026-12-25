@@ -3,6 +3,7 @@ import { Pencil, Trash2, Wallet } from 'lucide-react';
 import { deleteAccount, type Account } from '../../db/repo';
 import { refreshAccounts, useAccounts } from '../../hooks/useAccounts';
 import { computeBalances } from '../../lib/balances';
+import { useSymbolOf } from '../../hooks/useSymbolOf';
 import { showToast, useAppStore } from '../../store/useAppStore';
 import Amount from '../common/Amount';
 import EmptyState from '../common/EmptyState';
@@ -18,7 +19,7 @@ export default function AccountsScreen() {
   const accounts = useAccounts();
   // [] while still loading — don't flash the empty state before data arrives.
   const loaded = useAppStore((s) => s.accounts !== null);
-  const symbol = useAppStore((s) => s.settings.currencySymbol);
+  const symbolOf = useSymbolOf();
   const [mode, setMode] = useState<Mode>('list');
   useBackClose(mode !== 'list', () => setMode('list'));
   const transactions = useAppStore((s) => s.transactions);
@@ -91,7 +92,7 @@ export default function AccountsScreen() {
                 </div>
                 <div className="row-side">
                   <span className="amount">
-                    <Amount value={balances?.get(account.id) ?? null} symbol={symbol} />
+                    <Amount value={balances?.get(account.id) ?? null} symbol={symbolOf(account.id)} />
                   </span>
                   <button
                     className="icon-btn"

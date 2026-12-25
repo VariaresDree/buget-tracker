@@ -1,5 +1,6 @@
-// Sync orchestration: whole-vault blob, last-writer-wins with optimistic
-// concurrency. Pure of I/O — the gateway and side effects are injected, so the
+// Sync orchestration: one encrypted blob per user, guarded by a version number.
+// When both sides changed, the server's copy is merged into this device's and the
+// result uploaded. Pure of I/O — the gateway and side effects are injected, so the
 // decision logic is fully unit-testable without a network or the store.
 
 import type { KdfParams } from '../db/db';
@@ -12,6 +13,8 @@ export interface RemoteVault {
 }
 
 export interface VaultGateway {
+  /** The server's version alone, to see cheaply whether there is anything to fetch. */
+  version(): Promise<number | null>;
   fetch(): Promise<RemoteVault | null>;
   /** Push a new version; `ok: false` signals a version conflict. */
   push(row: {
@@ -22,7 +25,7 @@ export interface VaultGateway {
   }): Promise<{ ok: boolean }>;
 }
 
-export type SyncAction = 'push-initial' | 'pull' | 'push-update' | 'noop';
+export type SyncAction = 'push' | 'pull' | 'merge' | 'noop';
 
 export interface SyncDeps {
   gateway: VaultGateway;
@@ -32,9 +35,10 @@ export interface SyncDeps {
   localVersion: number;
   dirty: boolean;
   exportBackup: () => Promise<string>;
-  importBackup: (json: string) => Promise<void>;
-  saveSafetyBackup: (json: string) => void | Promise<void>;
-  onVersion: (version: number) => void | Promise<void>;
+  /** Bring the server's data in; true if this device still has changes it lacks. */
+  applyRemote: (json: string) => Promise<boolean>;
+  /** The server holds `json` as `version`; `ahead` = there is more to upload. */
+  onVersion: (version: number, json: string, ahead: boolean) => void | Promise<void>;
 }
 
 export interface SyncResult {
@@ -42,53 +46,41 @@ export interface SyncResult {
   version: number;
 }
 
-/** Decide what to do given the server state and local dirty flag. */
-export function decideSync(
-  remote: RemoteVault | null,
-  localVersion: number,
-  dirty: boolean,
-): SyncAction {
-  if (!remote) return 'push-initial';
-  if (remote.version > localVersion) return 'pull';
-  if (remote.version < localVersion || dirty) return 'push-update';
-  return 'noop';
-}
+const ATTEMPTS = 4;
 
-export async function syncNow(deps: SyncDeps, retries = 1): Promise<SyncResult> {
-  const remote = await deps.gateway.fetch();
-  const action = decideSync(remote, deps.localVersion, deps.dirty);
+export async function syncNow(deps: SyncDeps): Promise<SyncResult> {
+  const { gateway, sessionKey } = deps;
+  let { localVersion, dirty } = deps;
+  let action: SyncAction = 'push';
 
-  if (action === 'noop') return { action, version: deps.localVersion };
-
-  if (action === 'pull') {
-    const json = await decryptVault(deps.sessionKey, remote!.ciphertext);
-    // Safety net: keep a local snapshot before the remote overwrites it.
-    await deps.saveSafetyBackup(await deps.exportBackup());
-    await deps.importBackup(json);
-    await deps.onVersion(remote!.version);
-    return { action, version: remote!.version };
+  if (!dirty && (await gateway.version()) === localVersion) {
+    return { action: 'noop', version: localVersion };
   }
 
-  // push-initial / push-update
-  const base = remote ? remote.version : 0;
-  const newVersion = base + 1;
-  const ciphertext = await encryptVault(deps.sessionKey, await deps.exportBackup());
-  const res = await deps.gateway.push({
-    ciphertext,
-    kdf: deps.kdf,
-    version: newVersion,
-    deviceId: deps.deviceId,
-  });
-
-  if (!res.ok) {
-    // Another device pushed between our fetch and push. Re-run once: the fresh
-    // fetch will show a newer version and we pull the winner.
-    if (retries > 0) {
-      return syncNow({ ...deps, localVersion: base }, retries - 1);
+  // Each failed upload means another device got in first: merge that, and retry.
+  for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+    const remote = await gateway.fetch();
+    if (remote && remote.version > localVersion) {
+      const json = await decryptVault(sessionKey, remote.ciphertext);
+      dirty = await deps.applyRemote(json);
+      localVersion = remote.version;
+      await deps.onVersion(localVersion, json, dirty);
+      if (!dirty) return { action: 'pull', version: localVersion };
+      action = 'merge';
     }
-    throw new Error('Sync conflict could not be resolved.');
-  }
 
-  await deps.onVersion(newVersion);
-  return { action, version: newVersion };
+    const json = await deps.exportBackup();
+    const version = (remote?.version ?? 0) + 1;
+    const { ok } = await gateway.push({
+      ciphertext: await encryptVault(sessionKey, json),
+      kdf: deps.kdf,
+      version,
+      deviceId: deps.deviceId,
+    });
+    if (ok) {
+      await deps.onVersion(version, json, false);
+      return { action, version };
+    }
+  }
+  throw new Error('Sync conflict could not be resolved.');
 }

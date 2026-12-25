@@ -9,20 +9,21 @@ import {
   type RecurringRule,
 } from '../../db/repo';
 import { useAccounts } from '../../hooks/useAccounts';
+import { useSymbolOf } from '../../hooks/useSymbolOf';
 import { formatDay } from '../../lib/dates';
 import { formatMoney } from '../../lib/money';
 import { showToast, useAppStore } from '../../store/useAppStore';
 import { useCategories } from '../../hooks/useCategories';
 import CategoryAvatar from '../categories/CategoryAvatar';
 import EmptyState from '../common/EmptyState';
-import RecurringForm, { hasEnded } from './RecurringForm';
+import RecurringForm, { hasEnded, ruleTitle } from './RecurringForm';
 import { useBackClose } from '../../hooks/useBackClose';
 
 const FREQ_LABEL = { daily: 'day', weekly: 'week', monthly: 'month' } as const;
 
 export default function RecurringScreen() {
   const accounts = useAccounts();
-  const symbol = useAppStore((s) => s.settings.currencySymbol);
+  const symbolOf = useSymbolOf();
   const [rules, setRules] = useState<RecurringRule[] | null>(null);
   const [form, setForm] = useState<'closed' | 'add' | RecurringRule>('closed');
   useBackClose(form !== 'closed', () => setForm('closed'));
@@ -59,11 +60,7 @@ export default function RecurringScreen() {
     void reload();
   }
 
-  function titleOf(rule: RecurringRule) {
-    return (
-      rule.note || categories.find((c) => c.id === rule.categoryId)?.name || 'Recurring transaction'
-    );
-  }
+  const titleOf = (rule: RecurringRule) => ruleTitle(rule, categories);
 
   function cadence(rule: RecurringRule) {
     const unit = FREQ_LABEL[rule.freq];
@@ -129,7 +126,7 @@ export default function RecurringScreen() {
                     </span>
                   </span>
                   <span className={rule.amount >= 0 ? 'amount income' : 'amount'}>
-                    {formatMoney(rule.amount, symbol)}
+                    {formatMoney(rule.amount, symbolOf(rule.accountId))}
                   </span>
                 </button>
                 {/* An ended one is restarted by moving its end date, in the form. */}

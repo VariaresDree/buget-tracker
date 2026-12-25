@@ -3,9 +3,13 @@ import { Receipt, SearchX } from 'lucide-react';
 import { deleteTransaction, type Transaction } from '../../db/repo';
 import { useAccounts } from '../../hooks/useAccounts';
 import { useCategories } from '../../hooks/useCategories';
+import { saveFile } from '../../lib/backupFile';
 import { formatDay, formatMonth, monthOf } from '../../lib/dates';
+import { transactionsCsv } from '../../lib/exportCsv';
+import { useSymbolOf } from '../../hooks/useSymbolOf';
 import { matchesQuery } from '../../lib/search';
 import { showToast, useAppStore } from '../../store/useAppStore';
+import CategoryOptions from '../categories/CategoryOptions';
 import EmptyState from '../common/EmptyState';
 import ShowOlder from './ShowOlder';
 import TransactionForm from './TransactionForm';
@@ -13,6 +17,9 @@ import TransactionRow from './TransactionRow';
 import TransferDetail from './TransferDetail';
 import TransferForm from './TransferForm';
 import { useBackClose } from '../../hooks/useBackClose';
+
+const typeOf = (tx: Transaction) =>
+  tx.transferGroupId ? 'transfer' : tx.amount < 0 ? 'expense' : 'income';
 
 type Mode =
   | { kind: 'list' }
@@ -25,11 +32,15 @@ const PAGE = 100;
 export default function TransactionsScreen() {
   const accounts = useAccounts();
   const categories = useCategories();
-  const symbol = useAppStore((s) => s.settings.currencySymbol);
+  const symbolOf = useSymbolOf();
   const [mode, setMode] = useState<Mode>({ kind: 'list' });
   const transactions = useAppStore((s) => s.transactions);
   const [filterAccount, setFilterAccount] = useState<'all' | number>('all');
   const [filterMonth, setFilterMonth] = useState<'all' | string>('all');
+  const [filterType, setFilterType] = useState<'all' | 'expense' | 'income' | 'transfer'>('all');
+  const [filterCategory, setFilterCategory] = useState<'all' | 'none' | number>('all');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(PAGE);
   const openQuickAdd = useAppStore((s) => s.openQuickAdd);
@@ -55,25 +66,60 @@ export default function TransactionsScreen() {
     [categories],
   );
 
+  const inCategory = useCallback(
+    (tx: Transaction) => {
+      if (filterCategory === 'all') return true;
+      if (tx.transferGroupId) return false;
+      if (filterCategory === 'none') return tx.categoryId === null;
+      const parentId = categories.find((c) => c.id === tx.categoryId)?.parentId;
+      return tx.categoryId === filterCategory || parentId === filterCategory;
+    },
+    [categories, filterCategory],
+  );
+
   const visible = useMemo(
     () =>
       (transactions ?? []).filter(
         (t) =>
           (filterAccount === 'all' || t.accountId === filterAccount) &&
           (filterMonth === 'all' || monthOf(t.date) === filterMonth) &&
+          (filterType === 'all' || typeOf(t) === filterType) &&
+          inCategory(t) &&
+          (from === '' || t.date >= from) &&
+          (to === '' || t.date <= to) &&
           matchesQuery(t, query, accountName(t.accountId), categoryName(t)),
       ),
-    [transactions, filterAccount, filterMonth, query, accountName, categoryName],
+    [
+      transactions, filterAccount, filterMonth, filterType, inCategory, from, to, query,
+      accountName, categoryName,
+    ],
   );
 
-  useEffect(() => setLimit(PAGE), [query, filterAccount, filterMonth]);
+  useEffect(
+    () => setLimit(PAGE),
+    [query, filterAccount, filterMonth, filterType, filterCategory, from, to],
+  );
 
   const showAccount = accounts.length > 1 && filterAccount === 'all';
-  const filtering = query.trim() !== '' || filterAccount !== 'all' || filterMonth !== 'all';
+  const moreFilters = [filterType !== 'all', filterCategory !== 'all', from !== '', to !== '']
+    .filter(Boolean).length;
+  const filtering =
+    query.trim() !== '' || filterAccount !== 'all' || filterMonth !== 'all' || moreFilters > 0;
   function clearFilters() {
     setQuery('');
     setFilterAccount('all');
     setFilterMonth('all');
+    setFilterType('all');
+    setFilterCategory('all');
+    setFrom('');
+    setTo('');
+  }
+
+  function onExport() {
+    const { settings } = useAppStore.getState();
+    const csv = transactionsCsv(visible, accounts, categories, settings.currencyCode);
+    saveFile('budget-transactions', 'csv', csv, 'text/csv');
+    showToast('Exported. This file is not encrypted.');
   }
 
   // `visible` is newest-first, so each day's rows are already together.
@@ -111,7 +157,7 @@ export default function TransactionsScreen() {
         tx={tx}
         transactions={transactions ?? []}
         accounts={accounts}
-        symbol={symbol}
+        symbolOf={symbolOf}
         onDelete={() => void onDelete(tx)}
         onDone={closeForm}
       />
@@ -195,6 +241,64 @@ export default function TransactionsScreen() {
         </div>
       </div>
 
+      <details className="more-filters">
+        <summary>More filters{moreFilters > 0 && ` (${moreFilters})`}</summary>
+        <div className="filters">
+          <div className="filter-field">
+            <label htmlFor="filter-type">Type</label>
+            <select
+              id="filter-type"
+              value={filterType}
+              onChange={(e) => setFilterType(e.target.value as typeof filterType)}
+            >
+              <option value="all">All types</option>
+              <option value="expense">Expenses</option>
+              <option value="income">Income</option>
+              <option value="transfer">Transfers</option>
+            </select>
+          </div>
+          <div className="filter-field">
+            <label htmlFor="filter-category">In category</label>
+            <select
+              id="filter-category"
+              value={filterCategory}
+              onChange={(e) => {
+                const { value } = e.target;
+                setFilterCategory(value === 'all' || value === 'none' ? value : Number(value));
+              }}
+            >
+              <option value="all">All categories</option>
+              <CategoryOptions categories={categories} type="expense" />
+              <CategoryOptions categories={categories} type="income" withNone={false} />
+            </select>
+          </div>
+          <div className="filter-field">
+            <label htmlFor="filter-from">From date</label>
+            <input id="filter-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+          </div>
+          <div className="filter-field">
+            <label htmlFor="filter-to">To date</label>
+            <input id="filter-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+          </div>
+        </div>
+      </details>
+
+      {visible.length > 0 && (
+        <div className="list-summary">
+          <span className="muted">
+            {`${visible.length.toLocaleString()} transaction${visible.length === 1 ? '' : 's'}`}
+          </span>
+          {filtering && (
+            <button type="button" className="text-btn" onClick={clearFilters}>
+              Clear filters
+            </button>
+          )}
+          <button type="button" className="text-btn" onClick={onExport}>
+            Export CSV
+          </button>
+        </div>
+      )}
+
       {transactions === null ? (
         <p className="placeholder">Loading…</p>
       ) : transactions.length === 0 ? (
@@ -225,7 +329,7 @@ export default function TransactionsScreen() {
                   key={tx.id}
                   tx={tx}
                   categories={categories}
-                  symbol={symbol}
+                  symbol={symbolOf(tx.accountId)}
                   account={showAccount ? accountName(tx.accountId) : undefined}
                   onOpen={open}
                 />
