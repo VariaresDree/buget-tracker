@@ -1,9 +1,11 @@
 import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { addAccount, addCategory, addTransaction, addTransfer, listTransactions } from '../../db/repo';
-import { formatDay, todayISO } from '../../lib/dates';
-import { openTab, renderApp, resetApp, unlockVault } from '../../test/helpers';
+import {
+  addAccount, addCategory, addTransaction, addTransfer, commitImport, listTransactions,
+} from '../../db/repo';
+import { addDays, formatDay, todayISO } from '../../lib/dates';
+import { openTab, renderApp, resetApp, scrollPage, unlockVault } from '../../test/helpers';
 
 beforeEach(resetApp);
 
@@ -280,5 +282,52 @@ describe('TransactionsScreen', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Choose a date.');
     expect(await listTransactions()).toHaveLength(0);
+  });
+
+  describe('a long history', () => {
+    /** 250 transactions, one a day; `note` counts back from today. */
+    async function openLongHistory() {
+      await unlockVault();
+      const acct = await addAccount({ name: 'Wallet', type: 'cash', startingBalance: 0 });
+      await commitImport(
+        acct,
+        Array.from({ length: 250 }, (_, i) => ({
+          date: addDays(todayISO(), -i), amount: -100, note: `day ${i}`, importHash: `h${i}`,
+        })),
+      );
+      const user = userEvent.setup();
+      await renderApp();
+      await openTab(user, 'Transactions');
+      await screen.findByText('day 0');
+      return user;
+    }
+
+    test('draws the newest first and older ones on request', async () => {
+      const user = await openLongHistory();
+      expect(screen.getByText('day 99')).toBeInTheDocument();
+      expect(screen.queryByText('day 100')).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Show older' }));
+      expect(screen.getByText('day 199')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Show older' }));
+      expect(screen.getByText('day 249')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Show older' })).not.toBeInTheDocument();
+    });
+
+    test('search still covers the ones not drawn yet', async () => {
+      const user = await openLongHistory();
+      await user.type(screen.getByRole('searchbox', { name: 'Search' }), 'day 249');
+      expect(await screen.findByText('day 249')).toBeInTheDocument();
+    });
+
+    test('closing a transaction goes back to the same place in the list', async () => {
+      const user = await openLongHistory();
+      scrollPage(3200);
+      await user.click(screen.getByText('day 40'));
+      expect(document.documentElement.scrollTop).toBe(0); // the form, from its top
+      await user.click(screen.getByRole('button', { name: 'Cancel' }));
+      await screen.findByText('day 40');
+      expect(document.documentElement.scrollTop).toBe(3200);
+    });
   });
 });

@@ -12,10 +12,9 @@ interface VaultRow {
 }
 
 export function supabaseGateway(): VaultGateway {
-  const sb = getSupabase();
-
   return {
     async fetch(): Promise<RemoteVault | null> {
+      const sb = await getSupabase();
       const { data, error } = await sb
         .from('vaults')
         .select('ciphertext, kdf, version')
@@ -25,6 +24,7 @@ export function supabaseGateway(): VaultGateway {
     },
 
     async push(row) {
+      const sb = await getSupabase();
       const { data: userData } = await sb.auth.getUser();
       const userId = userData.user?.id;
       if (!userId) throw new Error('Not signed in.');

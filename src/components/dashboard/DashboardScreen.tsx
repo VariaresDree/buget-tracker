@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Target } from 'lucide-react';
-import { listTransactions, type Category, type Transaction } from '../../db/repo';
+import type { Category } from '../../db/repo';
 import { useAccounts } from '../../hooks/useAccounts';
 import { useCategories } from '../../hooks/useCategories';
 import { computeBalances } from '../../lib/balances';
@@ -10,12 +10,15 @@ import { pieData } from '../../lib/charts';
 import { addMonths, formatMonth, monthOf, todayISO } from '../../lib/dates';
 import { useAppStore } from '../../store/useAppStore';
 import EmptyState from '../common/EmptyState';
+import ErrorBoundary from '../common/ErrorBoundary';
 import AccountChips from './AccountChips';
 import BackupNudge from './BackupNudge';
 import BalanceHero from './BalanceHero';
 import BudgetBar from './BudgetBar';
-import CategoryPie from './CategoryPie';
 import DailyTracker from './DailyTracker';
+
+// The chart library is over a third of the app's code. AppShell fetches it early.
+const CategoryPie = lazy(() => import('./CategoryPie'));
 
 export default function DashboardScreen() {
   const categories = useCategories();
@@ -24,20 +27,15 @@ export default function DashboardScreen() {
   const symbol = useAppStore((s) => s.settings.currencySymbol);
   const setActiveTab = useAppStore((s) => s.setActiveTab);
   const [month, setMonth] = useState(() => monthOf(todayISO()));
-  const [transactions, setTransactions] = useState<Transaction[] | null>(null);
-
-  // A sync can replace the data while this is open.
-  const syncVersion = useAppStore((s) => s.syncVersion);
-  useEffect(() => {
-    void listTransactions().then(setTransactions);
-  }, [syncVersion]);
+  const transactions = useAppStore((s) => s.transactions);
+  const accountsLoaded = useAppStore((s) => s.accounts !== null);
 
   const spend = useMemo(
     () => categorySpend(transactions ?? [], month),
     [transactions, month],
   );
   const totals = useMemo(
-    () => monthTotals(transactions ?? [], month),
+    () => transactions && monthTotals(transactions, month),
     [transactions, month],
   );
   const rolled = useMemo(() => rollUpSpend(categories, spend), [categories, spend]);
@@ -59,12 +57,13 @@ export default function DashboardScreen() {
   }, [categories, rowById]);
   const uncategorized = rolled.get(null) ?? 0;
   const balances = useMemo(
-    () => computeBalances(accounts, transactions ?? []),
+    () => transactions && computeBalances(accounts, transactions),
     [accounts, transactions],
   );
   const totalBalance = useMemo(
-    () => accounts.reduce((sum, a) => sum + (balances.get(a.id) ?? a.startingBalance), 0),
-    [accounts, balances],
+    () =>
+      balances && accountsLoaded ? [...balances.values()].reduce((sum, b) => sum + b, 0) : null,
+    [accountsLoaded, balances],
   );
   const slices = useMemo(() => pieData(categories, rolled), [categories, rolled]);
 
@@ -100,8 +99,8 @@ export default function DashboardScreen() {
 
       <BalanceHero
         totalBalance={totalBalance}
-        income={totals.income}
-        expense={totals.expense}
+        income={totals?.income ?? null}
+        expense={totals?.expense ?? null}
         symbol={symbol}
       />
 
@@ -180,7 +179,11 @@ export default function DashboardScreen() {
         </div>
         <div>
           <h3 className="section-title">Spending by category</h3>
-          <CategoryPie slices={slices} symbol={symbol} />
+          <ErrorBoundary>
+            <Suspense fallback={<div className="chart-box chart-loading" />}>
+              <CategoryPie slices={slices} symbol={symbol} />
+            </Suspense>
+          </ErrorBoundary>
         </div>
       </div>
     </section>

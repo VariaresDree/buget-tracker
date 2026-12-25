@@ -15,7 +15,7 @@ const groceries: Category = {
 let nextId = 1;
 const tx = (date: string, amount: number, over: Partial<Transaction> = {}): Transaction => ({
   id: nextId++, date, amount, accountId: 1, categoryId: 1, note: '', transferGroupId: null,
-  createdAt: 0, ...over,
+  automatic: false, createdAt: 0, ...over,
 });
 
 const transactions = [

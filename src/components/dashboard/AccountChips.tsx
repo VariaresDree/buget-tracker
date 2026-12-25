@@ -1,8 +1,8 @@
 import { Banknote, CreditCard, Landmark, Smartphone } from 'lucide-react';
 import type { AccountType } from '../../db/db';
 import type { Account } from '../../db/repo';
-import { formatMoney } from '../../lib/money';
 import { ACCOUNT_TYPE_LABELS } from '../accounts/accountTypes';
+import Amount from '../common/Amount';
 
 export const ACCOUNT_ICONS: Record<AccountType, typeof Banknote> = {
   cash: Banknote,
@@ -13,7 +13,8 @@ export const ACCOUNT_ICONS: Record<AccountType, typeof Banknote> = {
 
 interface Props {
   accounts: Account[];
-  balances: Map<number, number>;
+  /** null = still loading. */
+  balances: Map<number, number> | null;
   symbol: string;
 }
 
@@ -32,7 +33,7 @@ export default function AccountChips({ accounts, balances, symbol }: Props) {
               {account.name}
             </span>
             <span className="chip-balance">
-              {formatMoney(balances.get(account.id) ?? account.startingBalance, symbol)}
+              <Amount value={balances?.get(account.id) ?? null} symbol={symbol} />
             </span>
             <span className="muted">{ACCOUNT_TYPE_LABELS[account.type]}</span>
           </div>

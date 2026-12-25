@@ -61,6 +61,8 @@ export interface Transaction {
   amount: number;
   note: string;
   transferGroupId: string | null;
+  /** Logged by a CSV import or a recurring rule rather than typed in. */
+  automatic: boolean;
   createdAt: number;
 }
 
@@ -291,14 +293,37 @@ export async function deleteTransaction(id: number): Promise<void> {
   });
 }
 
+// Fields already decrypted under a session key, by ciphertext, so reloading the
+// history only decrypts what changed. Goes away with the key when the app locks.
+const opened = new WeakMap<CryptoKey, Map<string, string>>();
+
+async function openField(key: CryptoKey, env: Envelope): Promise<string> {
+  let fields = opened.get(key);
+  if (!fields) opened.set(key, (fields = new Map()));
+  const id = env.iv + env.ct;
+  const known = fields.get(id);
+  if (known !== undefined) return known;
+  const plain = await decryptField(key, env);
+  fields.set(id, plain);
+  return plain;
+}
+
 export interface TransactionFilter {
   accountId?: number;
   month?: string; // YYYY-MM
 }
 
-export async function listTransactions(
+export async function listTransactions(filter: TransactionFilter = {}): Promise<Transaction[]> {
+  return (await readTransactions(filter)).transactions;
+}
+
+/**
+ * Newest first. A transaction that doesn't decrypt (a damaged row) is left out
+ * and counted, so one can't take the whole history down with it.
+ */
+export async function readTransactions(
   filter: TransactionFilter = {},
-): Promise<Transaction[]> {
+): Promise<{ transactions: Transaction[]; unreadable: number }> {
   const key = getSessionKey();
   const { accountId, month } = filter;
 
@@ -316,21 +341,24 @@ export async function listTransactions(
     rows = await db.transactions.toArray();
   }
 
-  const decrypted = await Promise.all(
+  const settled = await Promise.allSettled(
     rows.map(async (row) => ({
       id: row.id!,
       date: row.date,
       accountId: row.accountId,
       categoryId: row.categoryId,
-      amount: Number(await decryptField(key, row.amountEnc)),
-      note: await decryptField(key, row.noteEnc),
+      amount: Number(await openField(key, row.amountEnc)),
+      note: await openField(key, row.noteEnc),
       transferGroupId: row.transferGroupId,
+      automatic: row.importHash !== undefined || row.recurringRuleId !== undefined,
       createdAt: row.createdAt,
     })),
   );
-  return decrypted.sort(
+  const transactions = settled.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+  transactions.sort(
     (a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt || b.id - a.id,
   );
+  return { transactions, unreadable: rows.length - transactions.length };
 }
 
 // --- CSV import ---

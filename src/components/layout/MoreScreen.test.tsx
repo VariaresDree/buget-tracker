@@ -46,9 +46,7 @@ describe('bottom navigation', () => {
     expect(moreTab).toHaveAttribute('aria-current', 'page');
   });
 
-  test('the quick-add button jumps to Transactions and opens the form', async () => {
-    // Regression: the screen mounts *after* the request, so a mount-time
-    // snapshot of the signal would miss it entirely.
+  test('the quick-add button opens the form over the current screen', async () => {
     const { addAccount } = await import('../../db/repo');
     await unlockVault();
     await addAccount({ name: 'Wallet', type: 'cash', startingBalance: 0 });
@@ -58,8 +56,7 @@ describe('bottom navigation', () => {
     await user.click(screen.getByRole('button', { name: 'Quick add transaction' }));
 
     expect(await screen.findByLabelText('Amount')).toBeInTheDocument();
-    expect(useAppStore.getState().activeTab).toBe('transactions');
-    expect(useAppStore.getState().pendingQuickAdd).toBe(false);
+    expect(useAppStore.getState().activeTab).toBe('dashboard');
   });
 
   test('Lock now locks the vault from the More screen', async () => {

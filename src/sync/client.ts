@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type { SupabaseClient } from '@supabase/supabase-js';
 
 // Public client-side config. The publishable key is safe to ship — row-level
 // security guards the data and the vault blob is E2E-encrypted before upload.
@@ -13,10 +13,12 @@ export function isSyncConfigured(): boolean {
   return Boolean(url() && anonKey());
 }
 
-export function getSupabase(): SupabaseClient {
+/** The library is a quarter of the app's code, so it loads apart from the rest. */
+export async function getSupabase(): Promise<SupabaseClient> {
   const u = url();
   const k = anonKey();
   if (!u || !k) throw new Error('Sync is not configured.');
+  const { createClient } = await import('@supabase/supabase-js');
   if (!client) {
     client = createClient(u, k, {
       auth: { persistSession: true, autoRefreshToken: true },

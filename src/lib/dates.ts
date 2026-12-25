@@ -46,22 +46,25 @@ export function monthDates(month: string): string[] {
   );
 }
 
+// Built once: making a formatter is slow, and long lists format many dates. Dates
+// are read and printed as UTC, so the device changing time zone can't shift a day.
+const dateFormat = (options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat(undefined, { ...options, timeZone: 'UTC' });
+const monthFormat = dateFormat({ month: 'long', year: 'numeric' });
+const dayFormat = dateFormat({ weekday: 'short', day: 'numeric', month: 'short' });
+const dayYearFormat = dateFormat({
+  weekday: 'short', day: 'numeric', month: 'short', year: 'numeric',
+});
+
 /** "November 2026" for a YYYY-MM month, in the device's language. */
 export function formatMonth(month: string): string {
-  return new Date(`${month}-01T00:00`).toLocaleDateString(undefined, {
-    month: 'long',
-    year: 'numeric',
-  });
+  return monthFormat.format(new Date(`${month}-01T00:00Z`));
 }
 
 /** "Today", "Yesterday", or "Fri, 14 Nov" (with the year when it isn't this one). */
 export function formatDay(dateISO: string, today: string = todayISO()): string {
   if (dateISO === today) return 'Today';
   if (dateISO === addDays(today, -1)) return 'Yesterday';
-  return new Date(`${dateISO}T00:00`).toLocaleDateString(undefined, {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    ...(dateISO.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }),
-  });
+  const format = dateISO.slice(0, 4) === today.slice(0, 4) ? dayFormat : dayYearFormat;
+  return format.format(new Date(`${dateISO}T00:00Z`));
 }

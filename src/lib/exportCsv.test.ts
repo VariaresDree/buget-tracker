@@ -12,7 +12,7 @@ const categories: Category[] = [
 ];
 const tx = (over: Partial<Transaction>): Transaction => ({
   id: 1, date: '2026-07-10', accountId: 1, categoryId: null, amount: 0, note: '',
-  transferGroupId: null, createdAt: 0, ...over,
+  transferGroupId: null, automatic: false, createdAt: 0, ...over,
 });
 
 test('writes readable rows with names, decimal amounts, and quoted text', () => {
