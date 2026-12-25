@@ -807,36 +807,55 @@ export interface NewTransfer {
   note?: string;
 }
 
-export async function addTransfer(input: NewTransfer): Promise<string> {
-  const key = getSessionKey();
-  const transferGroupId = crypto.randomUUID();
-  const createdAt = Date.now();
-  const noteEncOut = await encryptField(key, input.note ?? '');
-  const noteEncIn = await encryptField(key, input.note ?? '');
-  const outAmountEnc = await encryptField(key, String(-input.amount));
-  const inAmountEnc = await encryptField(key, String(input.receivedAmount ?? input.amount));
+type StoredPair = [sent: TransactionRow, received: TransactionRow];
 
-  await db.transaction('rw', db.transactions, async () => {
-    await db.transactions.bulkAdd([
-      {
-        date: input.date,
-        accountId: input.fromAccountId,
-        categoryId: null,
-        amountEnc: outAmountEnc,
-        noteEnc: noteEncOut,
-        transferGroupId,
-        createdAt,
-      },
-      {
-        date: input.date,
-        accountId: input.toAccountId,
-        categoryId: null,
-        amountEnc: inAmountEnc,
-        noteEnc: noteEncIn,
-        transferGroupId,
-        createdAt,
-      },
-    ]);
+/** What the two entries of a transfer hold. `stored` = the ones being changed, if any. */
+function transferSides(input: NewTransfer, stored?: StoredPair) {
+  const key = getSessionKey();
+  const side = async (accountId: number, amount: number, row?: TransactionRow) => ({
+    date: input.date,
+    accountId,
+    amountEnc: await sealAgain(key, row?.amountEnc, String(amount)),
+    noteEnc: await sealAgain(key, row?.noteEnc, input.note ?? ''),
   });
+  return Promise.all([
+    side(input.fromAccountId, -input.amount, stored?.[0]),
+    side(input.toAccountId, input.receivedAmount ?? input.amount, stored?.[1]),
+  ]);
+}
+
+export async function addTransfer(
+  input: NewTransfer,
+  transferGroupId: string = crypto.randomUUID(),
+): Promise<string> {
+  const createdAt = Date.now();
+  const sides = await transferSides(input);
+  await db.transactions.bulkAdd(
+    sides.map((side) => ({ ...side, categoryId: null, transferGroupId, createdAt })),
+  );
   return transferGroupId;
+}
+
+/**
+ * Change both sides of a transfer. If it isn't a whole pair any more (a side is
+ * damaged, or it was deleted on another device), it is written afresh.
+ */
+export async function updateTransfer(transferGroupId: string, input: NewTransfer): Promise<void> {
+  const key = getSessionKey();
+  const rows = await db.transactions.where('transferGroupId').equals(transferGroupId).toArray();
+  const amounts = await Promise.all(
+    rows.map((row) => openField(key, row.amountEnc).then(Number, () => 0)),
+  );
+  const sent = rows.find((_row, i) => amounts[i] < 0);
+  const received = rows.find((_row, i) => amounts[i] > 0);
+  if (rows.length !== 2 || !sent || !received) {
+    await db.transactions.bulkDelete(rows.map((row) => row.id!));
+    await addTransfer(input, transferGroupId);
+    return;
+  }
+  const [out, back] = await transferSides(input, [sent, received]);
+  await db.transaction('rw', db.transactions, async () => {
+    await db.transactions.update(sent.id!, out);
+    await db.transactions.update(received.id!, back);
+  });
 }

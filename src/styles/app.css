@@ -1033,6 +1033,7 @@ button.danger {
 }
 
 .kind-toggle label {
+  position: relative;
   flex: 1;
   display: flex;
   align-items: center;
@@ -1045,6 +1046,17 @@ button.danger {
   min-height: var(--tap);
   cursor: pointer;
   font-weight: 500;
+}
+
+/* The label shows which is chosen; hiding the dot leaves room for three. */
+.kind-toggle input {
+  position: absolute;
+  opacity: 0;
+}
+
+.kind-toggle label:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .kind-toggle label:has(input:checked) {
@@ -1160,6 +1172,20 @@ button.danger {
   overflow-wrap: anywhere;
 }
 
+.route-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.route-chips button {
+  padding: 0 var(--sp-3);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: var(--fs-label);
+}
+
+.route-chips button[aria-pressed='true'],
 .category-chips button[aria-pressed='true'] {
   background: var(--accent-soft);
   color: var(--accent);
@@ -1862,6 +1888,13 @@ input[type='color'] {
 
 .onboarding .sticky-actions {
   bottom: 0;
+}
+
+/* Three buttons still fit on one line. */
+@media (max-width: 360px) {
+  .sticky-actions button {
+    padding-inline: var(--sp-3);
+  }
 }
 
 .starter-row input[type='checkbox'] {

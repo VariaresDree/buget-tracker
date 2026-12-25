@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import {
@@ -248,6 +248,36 @@ describe('TransactionsScreen', () => {
     expect(await screen.findByText('Groceries', { selector: 'strong' })).toBeInTheDocument();
   });
 
+  test('a transfer can be corrected, on both sides at once', async () => {
+    await unlockVault();
+    const a1 = await addAccount({ name: 'Wallet', type: 'cash', startingBalance: 0 });
+    const a2 = await addAccount({ name: 'Bank', type: 'bank', startingBalance: 0 });
+    const a3 = await addAccount({ name: 'GCash', type: 'ewallet', startingBalance: 0 });
+    await addTransfer({ fromAccountId: a1, toAccountId: a2, amount: 3000, date: '2026-07-01' });
+    const before = await listTransactions();
+    const user = userEvent.setup();
+    await renderApp();
+    await openTab(user, 'Transactions');
+    await user.click(await screen.findByRole('button', { name: /Transfer in/ }));
+
+    expect(screen.getByRole('heading', { name: 'Edit transfer' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Expense')).not.toBeInTheDocument();
+    const amount = screen.getByLabelText('Amount');
+    expect(amount).toHaveValue('30.00');
+    await user.clear(amount);
+    await user.type(amount, '45');
+    await user.selectOptions(screen.getByLabelText('To'), 'GCash');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(async () =>
+      expect(Object.fromEntries((await listTransactions()).map((t) => [t.accountId, t.amount]))).toEqual(
+        { [a1]: -4500, [a3]: 4500 },
+      ),
+    );
+    // The same two entries, not new ones.
+    expect((await listTransactions()).map((t) => t.id).sort()).toEqual(before.map((t) => t.id).sort());
+  });
+
   test('a transfer opens to its details and deletes as a pair', async () => {
     await unlockVault();
     const a1 = await addAccount({ name: 'Wallet', type: 'cash', startingBalance: 0 });
@@ -259,8 +289,8 @@ describe('TransactionsScreen', () => {
     await openTab(user, 'Transactions');
 
     await user.click(await screen.findByRole('button', { name: /Transfer in/ }));
-    expect(screen.getByText('From').nextElementSibling).toHaveTextContent('Wallet');
-    expect(screen.getByText('To').nextElementSibling).toHaveTextContent('Bank');
+    expect(screen.getByLabelText('From')).toHaveDisplayValue('Wallet');
+    expect(screen.getByLabelText('To')).toHaveDisplayValue('Bank');
 
     await user.click(screen.getByRole('button', { name: 'Delete' }));
     expect(await listTransactions()).toHaveLength(2); // declined

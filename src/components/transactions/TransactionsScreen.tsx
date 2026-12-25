@@ -14,8 +14,6 @@ import EmptyState from '../common/EmptyState';
 import ShowOlder from './ShowOlder';
 import TransactionForm from './TransactionForm';
 import TransactionRow from './TransactionRow';
-import TransferDetail from './TransferDetail';
-import TransferForm from './TransferForm';
 import { useBackClose } from '../../hooks/useBackClose';
 
 const typeOf = (tx: Transaction) =>
@@ -23,7 +21,6 @@ const typeOf = (tx: Transaction) =>
 
 type Mode =
   | { kind: 'list' }
-  | { kind: 'transfer' }
   | { kind: 'open'; tx: Transaction };
 
 /** Rows drawn at a time: thousands at once make the screen slow to open. */
@@ -137,7 +134,7 @@ export default function TransactionsScreen() {
 
   async function onDelete(tx: Transaction) {
     const message = tx.transferGroupId
-      ? 'Delete both legs of this transfer?'
+      ? 'Delete this transfer from both accounts?'
       : 'Delete this transaction?';
     if (!window.confirm(message)) return;
     await deleteTransaction(tx.id);
@@ -152,16 +149,7 @@ export default function TransactionsScreen() {
 
   if (mode.kind === 'open') {
     const { tx } = mode;
-    return tx.transferGroupId ? (
-      <TransferDetail
-        tx={tx}
-        transactions={transactions ?? []}
-        accounts={accounts}
-        symbolOf={symbolOf}
-        onDelete={() => void onDelete(tx)}
-        onDone={closeForm}
-      />
-    ) : (
+    return (
       <TransactionForm
         accounts={accounts}
         tx={tx}
@@ -169,9 +157,6 @@ export default function TransactionsScreen() {
         onDelete={() => void onDelete(tx)}
       />
     );
-  }
-  if (mode.kind === 'transfer') {
-    return <TransferForm accounts={accounts} onDone={closeForm} />;
   }
 
   return (
@@ -182,14 +167,14 @@ export default function TransactionsScreen() {
           <button
             className="btn-primary"
             disabled={accounts.length === 0}
-            onClick={openQuickAdd}
+            onClick={() => openQuickAdd()}
           >
             Add transaction
           </button>
           <button
             className="secondary"
             disabled={accounts.length < 2}
-            onClick={() => setMode({ kind: 'transfer' })}
+            onClick={() => openQuickAdd('transfer')}
           >
             Transfer
           </button>

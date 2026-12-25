@@ -36,9 +36,13 @@ export type SyncStatus = 'idle' | 'syncing' | 'error' | 'passphrase';
 
 /** A new transaction being typed, as the form's fields hold it. */
 export interface TransactionDraft {
-  kind: 'expense' | 'income';
+  kind: 'expense' | 'income' | 'transfer';
   amountInput: string;
   accountId: number;
+  /** Transfers only. What arrived is asked when the currencies differ. */
+  fromAccountId: number;
+  toAccountId: number;
+  receivedInput: string;
   categoryId: number | 'none';
   date: string;
   note: string;
@@ -105,9 +109,11 @@ interface AppState {
   finishOnboarding: () => void;
   /** The add-transaction form is open, over whichever screen is active. */
   quickAddOpen: boolean;
+  /** Set when it was opened for a transfer; otherwise the form decides. */
+  quickAddKind: 'transfer' | null;
   /** Survives switching tabs. Memory only, and wiped on lock like saved data. */
   txDraft: TransactionDraft | null;
-  openQuickAdd: () => void;
+  openQuickAdd: (kind?: 'transfer') => void;
   /** Saved or cancelled: the draft is done with. */
   closeQuickAdd: () => void;
   saveSettings: (patch: Partial<Settings>) => Promise<void>;
@@ -138,6 +144,7 @@ export const useAppStore = create<AppState>()((set) => ({
   needsOnboarding: false,
   lastBackupAt: null,
   quickAddOpen: false,
+  quickAddKind: null,
   txDraft: null,
   syncEmail: null,
   syncStatus: 'idle',
@@ -282,8 +289,8 @@ export const useAppStore = create<AppState>()((set) => ({
     set({ needsOnboarding: false });
   },
 
-  openQuickAdd() {
-    set({ quickAddOpen: true });
+  openQuickAdd(kind) {
+    set({ quickAddOpen: true, quickAddKind: kind ?? null });
   },
 
   closeQuickAdd() {

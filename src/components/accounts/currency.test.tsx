@@ -81,8 +81,8 @@ describe('a transfer between currencies', () => {
     const amounts = Object.fromEntries((await listTransactions()).map((t) => [t.accountId, t.amount]));
     expect(amounts).toEqual({ [wallet]: -58000, [dollars]: 1000 });
     await user.click(screen.getByRole('button', { name: /Transfer in/ }));
-    expect(screen.getByText('Sent').nextElementSibling).toHaveTextContent('₱580.00');
-    expect(screen.getByText('Received').nextElementSibling).toHaveTextContent('$10.00');
+    expect(screen.getByLabelText('Amount sent (₱)')).toHaveValue('580.00');
+    expect(screen.getByLabelText('Amount received ($)')).toHaveValue('10.00');
   });
 
   test('within one currency asks for one amount, as before', async () => {
