@@ -18,8 +18,8 @@ function makeKey(): Promise<CryptoKey> {
 function fakeGateway(initial: RemoteVault | null = null): VaultGateway & { row: RemoteVault | null } {
   return {
     row: initial,
-    async version() {
-      return this.row?.version ?? null;
+    async head() {
+      return this.row && { version: this.row.version, saltB64: this.row.kdf.saltB64 };
     },
     async fetch() {
       return this.row;
@@ -54,6 +54,7 @@ describe('syncNow', () => {
       kdf: KDF,
       deviceId: 'dev-A',
       localVersion: 0,
+      agreedSalt: KDF.saltB64,
       dirty: true,
       exportBackup: vi.fn(async () => LOCAL),
       applyRemote,
@@ -65,7 +66,7 @@ describe('syncNow', () => {
     const gw = deps.gateway as ReturnType<typeof fakeGateway>;
     expect(await syncNow({ ...deps, dirty: false })).toEqual({ action: 'push', version: 1 });
     expect(gw.row?.version).toBe(1);
-    expect(onVersion).toHaveBeenCalledWith(1, LOCAL, false);
+    expect(onVersion).toHaveBeenCalledWith(1, LOCAL, KDF, false);
   });
 
   test('uploads changes when the server has nothing new', async () => {
@@ -89,7 +90,7 @@ describe('syncNow', () => {
     const result = await syncNow({ ...deps, gateway: gw, localVersion: 2, dirty: false });
     expect(result).toEqual({ action: 'pull', version: 9 });
     expect(applyRemote).toHaveBeenCalledWith(REMOTE);
-    expect(onVersion).toHaveBeenCalledWith(9, REMOTE, false);
+    expect(onVersion).toHaveBeenCalledWith(9, REMOTE, KDF, false);
     expect(gw.row?.version).toBe(9);
   });
 
@@ -98,7 +99,7 @@ describe('syncNow', () => {
     applyRemote.mockResolvedValue(true);
     const result = await syncNow({ ...deps, gateway: gw, localVersion: 2 });
     expect(result).toEqual({ action: 'merge', version: 10 });
-    expect(onVersion.mock.calls).toEqual([[9, REMOTE, true], [10, LOCAL, false]]);
+    expect(onVersion.mock.calls).toEqual([[9, REMOTE, KDF, true], [10, LOCAL, KDF, false]]);
   });
 
   test('an upload that loses a race merges the winner and tries again', async () => {
@@ -116,6 +117,31 @@ describe('syncNow', () => {
     const result = await syncNow({ ...deps, gateway: gw, localVersion: 4 });
     expect(result).toEqual({ action: 'merge', version: 6 });
     expect(applyRemote).toHaveBeenCalledWith(REMOTE);
+  });
+
+  describe('when the server holds somebody else’s copy', () => {
+    const OTHER: KdfParams = { ...KDF, saltB64: 'b3RoZXI=' };
+    // Made anew after the old one was deleted, so its version says nothing to us.
+    test.each([[1], [4]])('at version %i, it is never uploaded over', async (version) => {
+      const gw = fakeGateway({ ...(await stored(REMOTE, version)), kdf: OTHER });
+      const otherKey = await makeKey();
+      gw.row!.ciphertext = await encryptVault(otherKey, REMOTE);
+      const before = gw.row;
+      for (const dirty of [true, false]) {
+        await expect(
+          syncNow({ ...deps, gateway: gw, localVersion: 4, dirty }),
+        ).rejects.toThrow();
+      }
+      expect(gw.row).toBe(before);
+    });
+  });
+
+  test('after changing the passphrase here, our own copy is still replaced', async () => {
+    const gw = fakeGateway(await stored(LOCAL, 4));
+    const kdf: KdfParams = { ...KDF, saltB64: 'bmV3' };
+    const result = await syncNow({ ...deps, gateway: gw, localVersion: 4, kdf });
+    expect(result).toEqual({ action: 'push', version: 5 });
+    expect(gw.row?.kdf).toBe(kdf);
   });
 
   test('gives up on a server that keeps refusing', async () => {

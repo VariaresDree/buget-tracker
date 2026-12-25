@@ -81,7 +81,7 @@ interface AppState {
   /** The last attempt failed though the device was online: nothing is backed up by sync. */
   syncFailing: boolean;
   /** The server's copy, while `syncStatus` is 'passphrase' and the user has to choose. */
-  syncedCopy: Pick<RemoteVault, 'version' | 'updatedAt'> | null;
+  syncedCopy: Pick<RemoteVault, 'version' | 'updatedAt' | 'kdf'> | null;
   lastSyncedAt: number | null;
   syncVersion: number; // last reconciled server version
   dataEpoch: number; // bumped on every local write
@@ -130,6 +130,22 @@ interface AppState {
 // One sync at a time; a request made during one runs right after it.
 let syncRunning = false;
 let syncAgain = false;
+
+/** Which copy on the server this device last agreed with; kept in the 'sync' meta row. */
+interface SyncMark {
+  version: number;
+  saltB64?: string; // absent when written by an older version
+}
+
+/** The salt that copy was locked with, or this device's own if it never synced. */
+async function agreedSaltOf(kdf: KdfParams): Promise<string> {
+  const mark = (await db.meta.get('sync'))?.value as SyncMark | undefined;
+  if (mark?.saltB64) return mark.saltB64;
+  const base = await db.meta.get('sync-base');
+  const vault = base && JSON.parse((base.value as { json: string }).json);
+  const row = vault?.meta?.find((m: { key: string }) => m.key === 'kdfParams');
+  return (row?.value as KdfParams | undefined)?.saltB64 ?? kdf.saltB64;
+}
 
 export const useAppStore = create<AppState>()((set) => ({
   lockStatus: 'loading',
@@ -349,7 +365,9 @@ export const useAppStore = create<AppState>()((set) => ({
     if (dirty) set({ syncStatus: 'syncing' });
     const kdf = (await db.meta.get('kdfParams'))?.value as KdfParams;
     let remote: RemoteVault | null = null;
+    let agreedSalt = kdf.saltB64;
     try {
+      agreedSalt = await agreedSaltOf(kdf);
       const { supabaseGateway } = await import('../sync/gateway');
       const { syncNow } = await import('../sync/vaultSync');
       const repo = await import('../db/repo');
@@ -373,6 +391,7 @@ export const useAppStore = create<AppState>()((set) => ({
         kdf,
         deviceId: getDeviceId(),
         localVersion: useAppStore.getState().syncVersion,
+        agreedSalt,
         dirty,
         exportBackup: () => {
           coveredEpoch = useAppStore.getState().dataEpoch;
@@ -396,9 +415,9 @@ export const useAppStore = create<AppState>()((set) => ({
           await db.meta.put({ key: 'sync-safety', value: { json: snapshot, at: Date.now() } });
           return ahead;
         },
-        onVersion: async (version, json, ahead) => {
+        onVersion: async (version, json, { saltB64 }, ahead) => {
           await db.meta.bulkPut([
-            { key: 'sync', value: { version } },
+            { key: 'sync', value: { version, saltB64 } satisfies SyncMark },
             { key: 'sync-base', value: { json } },
           ]);
           set({ syncVersion: version });
@@ -454,12 +473,15 @@ export const useAppStore = create<AppState>()((set) => ({
       const incoming = remote as RemoteVault | null; // set inside the callback above
       const locked =
         incoming !== null &&
-        incoming.version > useAppStore.getState().syncVersion &&
-        incoming.kdf.saltB64 !== kdf.saltB64;
+        incoming.kdf.saltB64 !== kdf.saltB64 &&
+        (incoming.version > useAppStore.getState().syncVersion ||
+          incoming.kdf.saltB64 !== agreedSalt);
       set({
         syncStatus: locked ? 'passphrase' : 'error',
         syncFailing: navigator.onLine,
-        syncedCopy: locked ? { version: incoming.version, updatedAt: incoming.updatedAt } : null,
+        syncedCopy: locked
+          ? { version: incoming.version, updatedAt: incoming.updatedAt, kdf: incoming.kdf }
+          : null,
       });
     } finally {
       syncRunning = false;
@@ -479,9 +501,10 @@ export const useAppStore = create<AppState>()((set) => ({
   async keepThisDevice() {
     // Count the copy they were asked about as seen, and everything here as unsynced,
     // so the next sync uploads over it. A newer one is not covered: that asks again.
-    const version = useAppStore.getState().syncedCopy?.version ?? 0;
+    const copy = useAppStore.getState().syncedCopy;
+    const version = copy?.version ?? 0;
     await db.meta.bulkPut([
-      { key: 'sync', value: { version } },
+      { key: 'sync', value: { version, saltB64: copy?.kdf.saltB64 } satisfies SyncMark },
       { key: 'dirty', value: true },
     ]);
     await db.meta.delete('sync-base');
@@ -506,7 +529,7 @@ export const useAppStore = create<AppState>()((set) => ({
     const snapshot = hadVault ? await exportBackup() : null;
     await importBackup(json);
     await db.meta.bulkPut([
-      { key: 'sync', value: { version: remote.version } },
+      { key: 'sync', value: { version: remote.version, saltB64: remote.kdf.saltB64 } satisfies SyncMark },
       { key: 'sync-base', value: { json } },
     ]);
     await db.meta.delete('dirty');
