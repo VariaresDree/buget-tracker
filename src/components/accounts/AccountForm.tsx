@@ -1,13 +1,14 @@
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { useBusy } from '../../hooks/useBusy';
 import type { AccountType } from '../../db/db';
 import { addAccount, updateAccount, type Account } from '../../db/repo';
 import { refreshAccounts } from '../../hooks/useAccounts';
+import { currencyOptions } from '../../lib/currency';
 import { parseAmountInput } from '../../lib/money';
 import { ACCOUNT_TYPE_LABELS } from './accountTypes';
 import FormHeader from '../common/FormHeader';
 import FieldError, { useFieldError } from '../common/FieldError';
-import { showToast } from '../../store/useAppStore';
+import { showToast, useAppStore } from '../../store/useAppStore';
 
 interface Props {
   account?: Account;
@@ -17,6 +18,9 @@ interface Props {
 export default function AccountForm({ account, onDone }: Props) {
   const [name, setName] = useState(account?.name ?? '');
   const [type, setType] = useState<AccountType>(account?.type ?? 'cash');
+  const main = useAppStore((s) => s.settings.currencyCode);
+  const [currency, setCurrency] = useState(account?.currency ?? main);
+  const currencies = useMemo(() => currencyOptions(main), [main]);
   const [balanceInput, setBalanceInput] = useState(
     account ? (account.startingBalance / 100).toFixed(2) : '',
   );
@@ -40,11 +44,12 @@ export default function AccountForm({ account, onDone }: Props) {
       fail('account-balance', 'Enter a valid starting balance.');
       return;
     }
-    if (account) {
-      await updateAccount(account.id, { name: trimmedName, type, startingBalance });
-    } else {
-      await addAccount({ name: trimmedName, type, startingBalance });
-    }
+    // The main one is stored as "main", so it follows a change in Settings.
+    const fields = {
+      name: trimmedName, type, startingBalance, currency: currency === main ? null : currency,
+    };
+    if (account) await updateAccount(account.id, fields);
+    else await addAccount(fields);
     await refreshAccounts();
     showToast(account ? 'Account updated' : 'Account saved');
     onDone();
@@ -72,6 +77,21 @@ export default function AccountForm({ account, onDone }: Props) {
           </option>
         ))}
       </select>
+      <label htmlFor="account-currency">Currency</label>
+      <select
+        id="account-currency"
+        value={currency}
+        onChange={(e) => setCurrency(e.target.value)}
+      >
+        {currencies.map(([code, label]) => (
+          <option key={code} value={code}>
+            {label}
+          </option>
+        ))}
+      </select>
+      {account && currency !== (account.currency ?? main) && (
+        <p className="helper-text">Amounts keep their numbers. Nothing is converted.</p>
+      )}
       <label htmlFor="account-balance">Starting balance</label>
       <input
         id="account-balance" {...invalid('account-balance')}

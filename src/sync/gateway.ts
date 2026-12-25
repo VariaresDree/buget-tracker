@@ -13,6 +13,13 @@ interface VaultRow {
 
 export function supabaseGateway(): VaultGateway {
   return {
+    async version(): Promise<number | null> {
+      const sb = await getSupabase();
+      const { data, error } = await sb.from('vaults').select('version').maybeSingle<VaultRow>();
+      if (error) throw error;
+      return data?.version ?? null;
+    },
+
     async fetch(): Promise<RemoteVault | null> {
       const sb = await getSupabase();
       const { data, error } = await sb

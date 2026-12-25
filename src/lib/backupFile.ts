@@ -42,9 +42,9 @@ export async function getSafetySnapshot(): Promise<SafetySnapshot | null> {
  * older version number inside the backup would make sync pull straight over it.
  */
 export async function restoreBackup(json: string): Promise<void> {
-  const syncRow = await db.meta.get('sync');
+  const syncRows = await db.meta.bulkGet(['sync', 'sync-base']);
   await importBackup(json);
-  if (syncRow) await db.meta.put(syncRow);
+  await db.meta.bulkPut(syncRows.filter((row) => row !== undefined));
   await db.meta.put({ key: 'dirty', value: true });
   useAppStore.getState().lockNow();
 }

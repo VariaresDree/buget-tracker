@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { useBusy } from '../../hooks/useBusy';
 import {
   addTransaction,
@@ -7,8 +7,11 @@ import {
   type Transaction,
 } from '../../db/repo';
 import { useCategories } from '../../hooks/useCategories';
+import { useSymbolOf } from '../../hooks/useSymbolOf';
 import { todayISO } from '../../lib/dates';
+import { frequentCategories } from '../../lib/frequentCategories';
 import { parseAmountInput } from '../../lib/money';
+import CategoryAvatar from '../categories/CategoryAvatar';
 import CategoryOptions from '../categories/CategoryOptions';
 import FormHeader from '../common/FormHeader';
 import FieldError, { useFieldError } from '../common/FieldError';
@@ -58,6 +61,14 @@ export default function TransactionForm({ accounts, tx, onDone, onDelete }: Prop
       : startingDraft(accounts),
   );
   const { kind, amountInput, accountId, categoryId, date, note } = form;
+  const mainSymbol = useAppStore((s) => s.settings.currencySymbol);
+  const symbol = useSymbolOf()(accountId);
+  // As they were on opening, so the buttons don't move under a finger.
+  const [history] = useState(() => useAppStore.getState().transactions ?? []);
+  const frequent = useMemo(
+    () => frequentCategories(history, categories, kind),
+    [history, categories, kind],
+  );
   const { error, fail, invalid } = useFieldError();
   const [busy, run] = useBusy();
 
@@ -90,11 +101,9 @@ export default function TransactionForm({ accounts, tx, onDone, onDelete }: Prop
     }
     const amount = kind === 'expense' ? -parsed : parsed;
     const finalCategoryId = categoryId === 'none' ? null : categoryId;
-    if (tx) {
-      await updateTransaction(tx.id, { amount, accountId, categoryId: finalCategoryId, date, note });
-    } else {
-      await addTransaction({ date, accountId, categoryId: finalCategoryId, amount, note });
-    }
+    const fields = { date, accountId, categoryId: finalCategoryId, amount, note };
+    // Deleted on another device while it was open here: the edit still counts.
+    if (!tx || !(await updateTransaction(tx.id, fields))) await addTransaction(fields);
     showToast(tx ? 'Transaction updated' : 'Transaction saved');
     onDone();
   }
@@ -122,7 +131,9 @@ export default function TransactionForm({ accounts, tx, onDone, onDelete }: Prop
           Income
         </label>
       </fieldset>
-      <label htmlFor="tx-amount">Amount</label>
+      <label htmlFor="tx-amount">
+        {symbol === mainSymbol ? 'Amount' : `Amount (${symbol.trim()})`}
+      </label>
       <input
         id="tx-amount" {...invalid('tx-amount')}
         inputMode="decimal"
@@ -132,6 +143,31 @@ export default function TransactionForm({ accounts, tx, onDone, onDelete }: Prop
         onChange={(e) => change({ amountInput: e.target.value })}
       />
       <FieldError error={error} field="tx-amount" />
+      {frequent.length > 0 && (
+        <div className="category-chips" role="group" aria-label="Frequent categories">
+          {frequent.map((category) => (
+            <button
+              key={category.id}
+              type="button"
+              aria-pressed={category.id === categoryId}
+              onClick={() => change({ categoryId: category.id })}
+            >
+              <CategoryAvatar category={category} categories={categories} />
+              {category.name}
+            </button>
+          ))}
+        </div>
+      )}
+      <label htmlFor="tx-category">Category</label>
+      <select
+        id="tx-category"
+        value={categoryId === 'none' ? 'none' : String(categoryId)}
+        onChange={(e) =>
+          change({ categoryId: e.target.value === 'none' ? 'none' : Number(e.target.value) })
+        }
+      >
+        <CategoryOptions categories={categories} type={kind} />
+      </select>
       <label htmlFor="tx-account">Account</label>
       <select
         id="tx-account"
@@ -143,16 +179,6 @@ export default function TransactionForm({ accounts, tx, onDone, onDelete }: Prop
             {a.name}
           </option>
         ))}
-      </select>
-      <label htmlFor="tx-category">Category</label>
-      <select
-        id="tx-category"
-        value={categoryId === 'none' ? 'none' : String(categoryId)}
-        onChange={(e) =>
-          change({ categoryId: e.target.value === 'none' ? 'none' : Number(e.target.value) })
-        }
-      >
-        <CategoryOptions categories={categories} type={kind} />
       </select>
       <label htmlFor="tx-date">Date</label>
       <input
@@ -168,7 +194,7 @@ export default function TransactionForm({ accounts, tx, onDone, onDelete }: Prop
         value={note}
         onChange={(e) => change({ note: e.target.value })}
       />
-      <div className="form-actions">
+      <div className="form-actions sticky-actions">
         {onDelete && (
           <button type="button" className="danger push-start" disabled={busy} onClick={onDelete}>
             Delete

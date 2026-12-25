@@ -72,7 +72,7 @@ export default function SettingsScreen() {
     saveFile(
       'budget-transactions',
       'csv',
-      transactionsCsv(transactions, accounts, categories),
+      transactionsCsv(transactions, accounts, categories, settings.currencyCode),
       'text/csv',
     );
     const { unreadable } = useAppStore.getState();

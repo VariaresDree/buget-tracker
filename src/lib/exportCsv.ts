@@ -7,21 +7,24 @@ export function transactionsCsv(
   transactions: Transaction[],
   accounts: Account[],
   categories: Category[],
+  mainCurrency: string,
 ): string {
-  const accountName = new Map(accounts.map((a) => [a.id, a.name]));
+  const accountById = new Map(accounts.map((a) => [a.id, a]));
   const categoryById = new Map(categories.map((c) => [c.id, c]));
   return Papa.unparse(
     {
-      fields: ['Date', 'Account', 'Group', 'Category', 'Amount', 'Note'],
+      fields: ['Date', 'Account', 'Group', 'Category', 'Amount', 'Currency', 'Note'],
       data: transactions.map((t) => {
         const category = categoryById.get(t.categoryId ?? -1);
         const group = categoryById.get(category?.parentId ?? -1) ?? category;
+        const account = accountById.get(t.accountId);
         return [
           t.date,
-          accountName.get(t.accountId) ?? '',
+          account?.name ?? '',
           t.transferGroupId ? 'Transfer' : (group?.name ?? ''),
           t.transferGroupId ? 'Transfer' : (category?.name ?? ''),
           (t.amount / 100).toFixed(2),
+          account?.currency ?? mainCurrency,
           t.note,
         ];
       }),

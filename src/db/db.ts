@@ -18,17 +18,21 @@ export type CategoryType = 'expense' | 'income';
 
 // Stored rows: money and notes exist only as AES-GCM envelopes (🔒 in plan.md).
 // Dates and foreign keys stay plaintext so indexes keep working.
-export interface AccountRow {
+interface SyncedRow {
   id?: number;
+  updatedAt?: number; // last edit; set by the table hooks in repo.ts
+}
+
+export interface AccountRow extends SyncedRow {
   name: string;
   type: AccountType;
+  currency?: string | null; // ISO code; absent or null = the main one
   startingBalanceEnc: Envelope;
   archived: boolean;
   createdAt: number;
 }
 
-export interface CategoryRow {
-  id?: number;
+export interface CategoryRow extends SyncedRow {
   name: string;
   type: CategoryType;
   monthlyCapEnc: Envelope | null; // null = no cap
@@ -39,8 +43,7 @@ export interface CategoryRow {
   icon?: string | null; // key into CATEGORY_ICONS
 }
 
-export interface TransactionRow {
-  id?: number;
+export interface TransactionRow extends SyncedRow {
   date: string; // local YYYY-MM-DD
   accountId: number;
   categoryId: number | null;
@@ -54,8 +57,7 @@ export interface TransactionRow {
 
 export type Frequency = 'daily' | 'weekly' | 'monthly';
 
-export interface RecurringRuleRow {
-  id?: number;
+export interface RecurringRuleRow extends SyncedRow {
   accountId: number;
   categoryId: number | null;
   amountEnc: Envelope;
@@ -70,8 +72,7 @@ export interface RecurringRuleRow {
 
 // Column mapping + format for one bank's CSV export. No financial data, so it
 // is stored plaintext (behind the app lock) — only column indices and format.
-export interface ImportPresetRow {
-  id?: number;
+export interface ImportPresetRow extends SyncedRow {
   name: string;
   mapping: { date: number | null; description: number | null; amount: number | null; debit: number | null; credit: number | null };
   dateOrder: string;

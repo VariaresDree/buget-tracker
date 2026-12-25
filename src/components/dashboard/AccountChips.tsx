@@ -15,11 +15,11 @@ interface Props {
   accounts: Account[];
   /** null = still loading. */
   balances: Map<number, number> | null;
-  symbol: string;
+  symbolOf: (accountId: number) => string;
 }
 
 /** Per-account balances at a glance, the way Tarsi surfaces BPI / GCash. */
-export default function AccountChips({ accounts, balances, symbol }: Props) {
+export default function AccountChips({ accounts, balances, symbolOf }: Props) {
   if (accounts.length === 0) return null;
 
   return (
@@ -33,7 +33,7 @@ export default function AccountChips({ accounts, balances, symbol }: Props) {
               {account.name}
             </span>
             <span className="chip-balance">
-              <Amount value={balances?.get(account.id) ?? null} symbol={symbol} />
+              <Amount value={balances?.get(account.id) ?? null} symbol={symbolOf(account.id)} />
             </span>
             <span className="muted">{ACCOUNT_TYPE_LABELS[account.type]}</span>
           </div>

@@ -41,6 +41,10 @@ describe('formatMonth', () => {
   });
 });
 
+test('tomorrow has a name too', () => {
+  expect(formatDay('2026-12-26', '2026-12-25')).toBe('Tomorrow');
+});
+
 describe('formatDay', () => {
   test('uses Today and Yesterday relative to the given day', () => {
     expect(formatDay('2026-07-12', '2026-07-12')).toBe('Today');

@@ -9,6 +9,7 @@ import PassphraseInput from '../common/PassphraseInput';
 export default function SyncSection() {
   const syncEmail = useAppStore((s) => s.syncEmail);
   const syncStatus = useAppStore((s) => s.syncStatus);
+  const syncFailing = useAppStore((s) => s.syncFailing);
   const lastSyncedAt = useAppStore((s) => s.lastSyncedAt);
   const refreshSyncEmail = useAppStore((s) => s.refreshSyncEmail);
   const runSync = useAppStore((s) => s.runSync);
@@ -88,6 +89,12 @@ export default function SyncSection() {
         </div>
       ) : (
         <form className="panel-form" onSubmit={(e) => authenticate('in', e)}>
+          {syncFailing && (
+            <p className="form-error">
+              We couldn’t reach the sync server to renew your sign-in, so nothing is syncing. Your
+              data on this device is not affected.
+            </p>
+          )}
           <p className="muted">
             Sign in to sync your encrypted vault across devices. Your vault
             passphrase is separate and never leaves this device.

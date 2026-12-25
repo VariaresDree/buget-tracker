@@ -1,20 +1,33 @@
 // End-to-end sync behaviour through the store, with an in-memory server.
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { db } from '../db/db';
-import { addAccount, changePassphrase, deleteAccount, exportBackup, listAccounts, setDailyBudget } from '../db/repo';
+import { newId } from '../db/ids';
+import {
+  addAccount, addRecurringRule, addTransaction, changePassphrase, exportBackup, listAccounts, listTransactions,
+  runDueRecurring, setDailyBudget, updateAccount, updateTransaction,
+} from '../db/repo';
 import { restoreBackup, restoreSafetySnapshot } from '../lib/backupFile';
 import { decryptVault, encryptVault } from '../sync/vaultCrypto';
+import type { VaultData } from '../sync/mergeVault';
 import type { RemoteVault } from '../sync/vaultSync';
 import { useAppStore } from './useAppStore';
 
 let remote: RemoteVault | null = null;
 /** Runs while a push is on its way to the server. */
 let duringPush: (() => Promise<unknown>) | null = null;
+/** Why the saved sign-in can't be read, if it can't. */
+let signInError: Error | null = null;
 
 vi.mock('../sync/client', () => ({ isSyncConfigured: () => true }));
-vi.mock('../sync/auth', () => ({ currentEmail: async () => 'me@example.test' }));
+vi.mock('../sync/auth', () => ({
+  currentEmail: async () => {
+    if (signInError) throw signInError;
+    return 'me@example.test';
+  },
+}));
 vi.mock('../sync/gateway', () => ({
   supabaseGateway: () => ({
+    version: async () => remote?.version ?? null,
     fetch: async () => remote,
     push: async (row: RemoteVault) => {
       await duringPush?.();
@@ -42,6 +55,7 @@ async function restartAndUnlock(pass = PASS) {
 beforeEach(async () => {
   remote = null;
   duringPush = null;
+  signInError = null;
   useAppStore.setState(initialState, true);
   await db.delete();
   await db.open();
@@ -49,26 +63,108 @@ beforeEach(async () => {
   useAppStore.setState({ syncEmail: 'me@example.test' });
 });
 
-describe('sync that replaces unsynced edits', () => {
-  test('warns, keeps a snapshot, and restoring it wins the next sync', async () => {
-    // This device and the server agree on [Shared].
+/** What the server holds, decrypted. */
+async function onServer(): Promise<VaultData> {
+  return JSON.parse(await decryptVault(store().sessionKey!, remote!.ciphertext));
+}
+
+/** Another device downloads the vault, changes it and uploads it. */
+async function otherDevice(change: (vault: VaultData) => unknown) {
+  const vault = await onServer();
+  await change(vault);
+  remote = {
+    ...remote!,
+    ciphertext: await encryptVault(store().sessionKey!, JSON.stringify(vault)),
+    version: remote!.version + 1,
+  };
+}
+
+describe('two devices that changed things while apart', () => {
+  test('keep both changes, on this device and on the server', async () => {
+    const shared = await addAccount({ name: 'Shared', type: 'cash', startingBalance: 0 });
+    await store().runSync();
+    await otherDevice((v) => v.tables.accounts.push({ ...v.tables.accounts[0], id: newId(), name: 'Other' }));
+    await updateAccount(shared, { name: 'Renamed' });
+    await addAccount({ name: 'Mine', type: 'ewallet', startingBalance: 0 });
+    await store().runSync();
+
+    expect(await names()).toEqual(['Mine', 'Other', 'Renamed']);
+    expect(remote?.version).toBe(3);
+    expect((await onServer()).tables.accounts.map((a) => a.name).sort()).toEqual(['Mine', 'Other', 'Renamed']);
+    expect(store().syncReplacedEdits).toBe(false);
+    expect(await db.meta.get('dirty')).toBeUndefined();
+    // Local bookkeeping never travels.
+    expect(JSON.stringify(await onServer())).not.toContain('sync-base');
+  });
+
+  test('one fixes the note, the other the amount: the transaction gets both', async () => {
+    const accountId = await addAccount({ name: 'Shared', type: 'cash', startingBalance: 0 });
+    const saved = { date: '2026-07-01', accountId, categoryId: null, amount: -15000, note: 'lunch' };
+    const id = await addTransaction(saved);
+    await store().runSync();
+    const before = await db.transactions.get(id);
+    // What the form does: it saves every field, whichever was typed in.
+    await updateTransaction(id, { ...saved, amount: -17500 });
+    const theirs = await db.transactions.get(id);
+    await db.transactions.put(before!);
+    await otherDevice((v) => { v.tables.transactions = [theirs as never]; });
+    await updateTransaction(id, { ...saved, note: 'lunch with Ana' });
+    await store().runSync();
+    expect(await listTransactions()).toMatchObject([{ amount: -17500, note: 'lunch with Ana' }]);
+  });
+
+  test('edits made just before the app closed are merged on the next unlock', async () => {
     await addAccount({ name: 'Shared', type: 'cash', startingBalance: 0 });
     await store().runSync();
-    expect(remote?.version).toBe(1);
-    expect(await db.meta.get('dirty')).toBeUndefined();
+    await otherDevice((v) => v.tables.accounts.push({ ...v.tables.accounts[0], id: newId(), name: 'Other' }));
+    await addAccount({ name: 'Mine', type: 'ewallet', startingBalance: 0 });
+    await vi.waitFor(async () => expect(await db.meta.get('dirty')).toBeDefined());
 
-    // Another device pushes [Shared, Other] as version 2.
-    const other = await addAccount({ name: 'Other', type: 'bank', startingBalance: 0 });
-    remote = {
-      ciphertext: await encryptVault(store().sessionKey!, await exportBackup()),
-      kdf: remote!.kdf,
-      version: 2,
-    };
-    await deleteAccount(other);
-    await db.meta.delete('dirty');
-    useAppStore.setState({ lastSyncedEpoch: store().dataEpoch, dirtyMarked: false });
+    await restartAndUnlock();
+    expect(await names()).toEqual(['Mine', 'Other', 'Shared']);
+    expect(remote?.version).toBe(3);
+  });
 
-    // This device edits while offline, then the app is closed before syncing.
+  test('a bill that logged itself on both is there once', async () => {
+    const accountId = await addAccount({ name: 'Shared', type: 'cash', startingBalance: 0 });
+    await addRecurringRule({
+      accountId, categoryId: null, amount: -100, note: 'Rent', freq: 'monthly', interval: 1,
+      startDate: '2026-01-31', nextRunDate: '2026-01-31', endDate: null,
+    });
+    await store().runSync();
+    await otherDevice(async (v) => {
+      const [rule] = v.tables.recurringRules;
+      v.tables.transactions.push({
+        id: newId(), date: '2026-01-31', accountId, categoryId: null, amountEnc: rule.amountEnc,
+        noteEnc: rule.noteEnc, transferGroupId: null, recurringRuleId: rule.id, createdAt: 1,
+      });
+      rule.nextRunDate = '2026-02-28';
+    });
+    await runDueRecurring('2026-02-01');
+    await store().runSync();
+    expect(await listTransactions()).toHaveLength(1);
+  });
+
+  test('screens keep their data while a sync brings more in', async () => {
+    await addAccount({ name: 'Shared', type: 'cash', startingBalance: 0 });
+    await store().runSync();
+    useAppStore.setState({ accounts: await listAccounts(), categories: [], transactions: [] });
+    await otherDevice((v) => v.tables.accounts.push({ ...v.tables.accounts[0], id: newId(), name: 'Other' }));
+    const seen: (number | undefined)[] = [];
+    const stop = useAppStore.subscribe((s) => seen.push(s.accounts?.length));
+    await store().runSync();
+    stop();
+    expect(seen).not.toContain(undefined); // never blank
+    expect(store().accounts).toHaveLength(2);
+  });
+});
+
+describe('sync that replaces unsynced edits', () => {
+  test('without a common copy to merge from, warns and keeps a snapshot', async () => {
+    await addAccount({ name: 'Shared', type: 'cash', startingBalance: 0 });
+    await store().runSync();
+    await otherDevice((v) => v.tables.accounts.push({ ...v.tables.accounts[0], id: newId(), name: 'Other' }));
+    await db.meta.delete('sync-base'); // last synced by a version that kept none
     await addAccount({ name: 'Mine', type: 'ewallet', startingBalance: 0 });
     await vi.waitFor(async () => expect(await db.meta.get('dirty')).toBeDefined());
 
@@ -88,10 +184,19 @@ describe('sync that replaces unsynced edits', () => {
     await restartAndUnlock();
     expect(await names()).toEqual(['Mine', 'Shared']);
     expect(remote?.version).toBe(3);
-    const pushed = await decryptVault(store().sessionKey!, remote!.ciphertext);
-    expect(pushed).toContain('"Mine"');
-    expect(pushed).not.toContain('"Other"');
+    expect((await onServer()).tables.accounts.map((a) => a.name).sort()).toEqual(['Mine', 'Shared']);
     expect(store().syncReplacedEdits).toBe(false);
+  });
+
+  test('a device that synced before merging existed can merge after one quiet sync', async () => {
+    await addAccount({ name: 'Shared', type: 'cash', startingBalance: 0 });
+    await store().runSync();
+    await db.meta.delete('sync-base');
+    await store().runSync(); // nothing to do, but it now remembers the common copy
+    await otherDevice((v) => v.tables.accounts.push({ ...v.tables.accounts[0], id: newId(), name: 'Other' }));
+    await addAccount({ name: 'Mine', type: 'ewallet', startingBalance: 0 });
+    await store().runSync();
+    expect(await names()).toEqual(['Mine', 'Other', 'Shared']);
   });
 
   test('a pull with nothing unsynced stays quiet', async () => {
@@ -120,13 +225,14 @@ describe('sync that replaces unsynced edits', () => {
   test('a daily budget set on one device reaches another', async () => {
     await addAccount({ name: 'Shared', type: 'cash', startingBalance: 0 });
     await store().runSync();
+    const asOfVersion1 = await db.meta.bulkGet(['sync', 'sync-base']);
     await setDailyBudget(50000);
     await store().runSync();
     expect(remote?.version).toBe(2); // the change alone was worth a push
 
     // A second device that has not seen it yet.
     await db.meta.delete('dailyBudget');
-    await db.meta.put({ key: 'sync', value: { version: 1 } });
+    await db.meta.bulkPut(asOfVersion1.map((row) => row!));
     await restartAndUnlock();
     expect(store().dailyBudget).toBe(50000);
 
@@ -212,4 +318,35 @@ describe('nothing is lost between devices', () => {
     expect(store().syncStatus).toBe('idle');
     expect(await decryptVault(store().sessionKey!, remote!.ciphertext)).toContain('Mine');
   }, 15_000);
+});
+
+describe('a sync that is not working', () => {
+  const unreachable = () => Promise.reject(new Error('Failed to fetch'));
+
+  test('is flagged until one succeeds', async () => {
+    duringPush = unreachable;
+    await addAccount({ name: 'Mine', type: 'cash', startingBalance: 0 });
+    await store().runSync();
+    expect(store().syncFailing).toBe(true);
+
+    duringPush = null;
+    await store().runSync();
+    expect(store().syncFailing).toBe(false);
+  });
+
+  test('is not flagged while the device is simply offline', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    duringPush = unreachable;
+    await addAccount({ name: 'Mine', type: 'cash', startingBalance: 0 });
+    await store().runSync();
+    expect(store().syncStatus).toBe('error');
+    expect(store().syncFailing).toBe(false);
+  });
+
+  test('is flagged when the sign-in cannot be renewed, which looks like signed out', async () => {
+    signInError = new Error('Failed to fetch');
+    await store().refreshSyncEmail();
+    expect(store().syncEmail).toBeNull();
+    expect(store().syncFailing).toBe(true);
+  });
 });

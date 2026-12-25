@@ -61,10 +61,11 @@ export function formatMonth(month: string): string {
   return monthFormat.format(new Date(`${month}-01T00:00Z`));
 }
 
-/** "Today", "Yesterday", or "Fri, 14 Nov" (with the year when it isn't this one). */
+/** "Today", "Yesterday", "Tomorrow", or "Fri, 14 Nov" (with the year when it isn't this one). */
 export function formatDay(dateISO: string, today: string = todayISO()): string {
   if (dateISO === today) return 'Today';
   if (dateISO === addDays(today, -1)) return 'Yesterday';
+  if (dateISO === addDays(today, 1)) return 'Tomorrow';
   const format = dateISO.slice(0, 4) === today.slice(0, 4) ? dayFormat : dayYearFormat;
   return format.format(new Date(`${dateISO}T00:00Z`));
 }

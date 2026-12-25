@@ -1,7 +1,9 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { addAccount, addTransaction, commitImport } from '../../db/repo';
+import {
+  addAccount, addCategory, addTransaction, commitImport, listTransactions,
+} from '../../db/repo';
 import { addDays, todayISO } from '../../lib/dates';
 import { useAppStore } from '../../store/useAppStore';
 import { openTab, renderApp, resetApp, scrollPage, unlockVault } from '../../test/helpers';
@@ -152,4 +154,38 @@ describe('the account on each row', () => {
     const only = (await screen.findByText('rent')).closest('li')!;
     expect(within(only).queryByText('Bank')).not.toBeInTheDocument();
   });
+});
+
+describe('frequent categories', () => {
+  const base = { type: 'expense', monthlyCap: null, color: '#f97316' } as const;
+
+  test('most used first, and one tap picks one', async () => {
+    const { wallet } = await seed();
+    await addCategory({ ...base, name: 'Bills' });
+    const food = await addCategory({ ...base, name: 'Food' });
+    await addCategory({ ...base, name: 'Salary', type: 'income' });
+    for (const n of [1, 2]) {
+      await addTransaction({ date: todayISO(), accountId: wallet, amount: -n, categoryId: food });
+    }
+    const user = await start();
+    await openForm(user);
+    const group = await screen.findByRole('group', { name: 'Frequent categories' });
+    expect(within(group).getAllByRole('button').map((b) => b.textContent)).toEqual(['Food', 'Bills']);
+
+    await user.type(screen.getByLabelText('Amount'), '50');
+    await user.click(within(group).getByRole('button', { name: 'Food' }));
+    expect(within(group).getByRole('button', { name: 'Food' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText('Category')).toHaveValue(String(food));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(async () => expect(await listTransactions()).toHaveLength(3));
+    expect((await listTransactions())[0]).toMatchObject({ amount: -5000, categoryId: food });
+  });
+});
+
+test('the amount says which currency it is in, when that is not the main one', async () => {
+  await unlockVault();
+  await addAccount({ name: 'Wise', type: 'bank', startingBalance: 0, currency: 'USD' });
+  const user = await start();
+  await openForm(user);
+  expect(await screen.findByLabelText('Amount ($)')).toBeInTheDocument();
 });

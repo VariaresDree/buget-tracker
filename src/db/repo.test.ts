@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { useAppStore } from '../store/useAppStore';
 import { db } from './db';
 import {
@@ -16,6 +16,7 @@ import {
   listTransactions,
   updateAccount,
   updateCategory,
+  updateRecurringRule,
   updateTransaction,
 } from './repo';
 
@@ -267,5 +268,58 @@ describe('locked vault', () => {
     await expect(
       addCategory({ name: 'Food', type: 'expense', monthlyCap: 1, color: '#fff' }),
     ).rejects.toThrow(/locked/i);
+  });
+});
+
+describe('what syncing relies on', () => {
+  test('new rows get ids no other device will hand out, in the order they were added', async () => {
+    const first = await addAccount({ name: 'A', type: 'cash', startingBalance: 0 });
+    const second = await addAccount({ name: 'B', type: 'cash', startingBalance: 0 });
+    expect(first).toBeGreaterThan(2 ** 40);
+    expect(second).toBeGreaterThan(first);
+    expect(Number.isSafeInteger(second)).toBe(true);
+  });
+
+  test('every edit is timestamped', async () => {
+    const id = await addAccount({ name: 'A', type: 'cash', startingBalance: 0 });
+    expect((await db.accounts.get(id))?.updatedAt).toBeUndefined();
+    vi.spyOn(Date, 'now').mockReturnValue(5_000_000_000_000);
+    await updateAccount(id, { name: 'B' });
+    expect((await db.accounts.get(id))?.updatedAt).toBe(5_000_000_000_000);
+  });
+
+  test('says when the transaction to update is gone, so an edit is never lost', async () => {
+    expect(await updateTransaction(123, { note: 'x' })).toBe(false);
+  });
+
+  test('saving a form rewrites only what changed, so other fields do not look edited', async () => {
+    const accountId = await addAccount({ name: 'A', type: 'cash', startingBalance: 100 });
+    const id = await addTransaction({ date: '2026-07-01', accountId, amount: -100, note: 'lunch' });
+    const before = await db.transactions.get(id);
+    const all = { date: '2026-07-01', accountId, categoryId: null, amount: -100, note: 'lunch' };
+
+    await updateTransaction(id, all);
+    expect(await db.transactions.get(id)).toEqual(before); // nothing changed, not even the time
+    await updateTransaction(id, { ...all, note: 'dinner' });
+    const after = await db.transactions.get(id);
+    expect(after?.amountEnc).toEqual(before?.amountEnc);
+    expect(after?.noteEnc).not.toEqual(before?.noteEnc);
+
+    const account = await db.accounts.get(accountId);
+    await updateAccount(accountId, { name: 'B', type: 'cash', startingBalance: 100 });
+    expect((await db.accounts.get(accountId))?.startingBalanceEnc).toEqual(account?.startingBalanceEnc);
+
+    const categoryId = await addCategory({ name: 'C', type: 'expense', monthlyCap: 5, color: '#fff' });
+    const category = await db.categories.get(categoryId);
+    await updateCategory(categoryId, { name: 'D', monthlyCap: 5 });
+    expect((await db.categories.get(categoryId))?.monthlyCapEnc).toEqual(category?.monthlyCapEnc);
+
+    const ruleId = await addRecurringRule({
+      accountId, categoryId: null, amount: -5, note: 'n', freq: 'monthly', interval: 1,
+      startDate: '2026-07-01', nextRunDate: '2026-07-01', endDate: null,
+    });
+    const rule = await db.recurringRules.get(ruleId);
+    await updateRecurringRule(ruleId, { amount: -5, note: 'm' });
+    expect((await db.recurringRules.get(ruleId))?.amountEnc).toEqual(rule?.amountEnc);
   });
 });

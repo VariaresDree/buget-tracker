@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ChangeEvent } from 'react';
 import { addImportPreset, listImportPresets, type ImportPreset } from '../../db/repo';
 import { refreshAccounts, useAccounts } from '../../hooks/useAccounts';
-import { useAppStore } from '../../store/useAppStore';
+import { useSymbolOf } from '../../hooks/useSymbolOf';
 import ColumnMapper from './ColumnMapper';
 import ImportPreview from './ImportPreview';
 import { useImport } from './useImport';
@@ -9,7 +9,7 @@ import { useBackClose } from '../../hooks/useBackClose';
 
 export default function ImportScreen() {
   const accounts = useAccounts();
-  const symbol = useAppStore((s) => s.settings.currencySymbol);
+  const symbolOf = useSymbolOf();
   const imp = useImport();
 
   const [accountId, setAccountId] = useState<number | null>(null);
@@ -114,7 +114,7 @@ export default function ImportScreen() {
     return (
       <ImportPreview
         rows={imp.preview}
-        symbol={symbol}
+        symbol={symbolOf(accountId)}
         includedCount={imp.includedCount}
         onToggle={imp.toggleRow}
         onImport={async () => {

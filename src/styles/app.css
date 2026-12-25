@@ -347,6 +347,40 @@ button.danger {
   background: var(--surface-2);
 }
 
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.sync-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 var(--sp-2);
+  background: none;
+  color: var(--text-dim);
+  font-size: var(--fs-caption);
+}
+
+.sync-badge:hover {
+  background: var(--surface-2);
+}
+
+.sync-badge.problem {
+  color: var(--danger);
+}
+
+.sync-badge.busy svg {
+  animation: spin 1.2s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 /* Confirmation toast: above the tab bar, clear of the quick-add button. */
 .toast-region {
   position: fixed;
@@ -620,6 +654,42 @@ button.danger {
   flex: 1;
 }
 
+/* A quiet action beside a heading or a count. */
+.text-btn {
+  background: none;
+  color: var(--accent);
+  font-size: var(--fs-label);
+  padding: 0 var(--sp-2);
+}
+
+.text-btn:hover {
+  background: var(--surface-2);
+}
+
+.list-summary {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.list-summary .muted {
+  margin-right: auto;
+}
+
+.more-filters {
+  margin-bottom: var(--sp-2);
+}
+
+.more-filters summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  color: var(--accent);
+  font-size: var(--fs-label);
+  font-weight: 500;
+  cursor: pointer;
+}
+
 .show-older {
   display: block;
   margin: var(--sp-4) auto 0;
@@ -751,6 +821,10 @@ button.danger {
   font-variant-numeric: tabular-nums;
 }
 
+.hero-pill {
+  background: var(--surface-2);
+}
+
 .hero-pill.income {
   background: var(--income-soft);
   color: var(--income);
@@ -759,6 +833,22 @@ button.danger {
 .hero-pill.expense {
   background: var(--danger-soft);
   color: var(--danger);
+}
+
+.hero-others {
+  list-style: none;
+  margin: var(--sp-2) 0 0;
+  padding: var(--sp-3) 0 0;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.hero-others li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
 }
 
 /* Horizontal account cards */
@@ -1051,6 +1141,31 @@ button.danger {
   box-shadow: 0 0 0 2px var(--surface) inset;
 }
 
+/* One-tap categories in the add form */
+.category-chips {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--sp-2);
+}
+
+.category-chips button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: var(--sp-2) var(--sp-1);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: var(--fs-caption);
+  overflow-wrap: anywhere;
+}
+
+.category-chips button[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
 /* Icon choices in the category form */
 .icon-picker {
   border: none;
@@ -1212,6 +1327,24 @@ input[type='color'] {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.coming-up {
+  list-style: none;
+  margin-top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.coming-up li {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.coming-up .row-main {
+  flex: 1;
 }
 
 /* ============================================================

@@ -74,6 +74,8 @@ interface AppState {
   // --- sync slice ---
   syncEmail: string | null;
   syncStatus: SyncStatus;
+  /** The last attempt failed though the device was online: nothing is backed up by sync. */
+  syncFailing: boolean;
   lastSyncedAt: number | null;
   syncVersion: number; // last reconciled server version
   dataEpoch: number; // bumped on every local write
@@ -115,6 +117,10 @@ interface AppState {
   openSyncedVault: (passphrase: string) => Promise<void>;
 }
 
+// One sync at a time; a request made during one runs right after it.
+let syncRunning = false;
+let syncAgain = false;
+
 export const useAppStore = create<AppState>()((set) => ({
   lockStatus: 'loading',
   sessionKey: null,
@@ -131,6 +137,7 @@ export const useAppStore = create<AppState>()((set) => ({
   txDraft: null,
   syncEmail: null,
   syncStatus: 'idle',
+  syncFailing: false,
   lastSyncedAt: null,
   syncVersion: 0,
   dataEpoch: 0,
@@ -307,34 +314,42 @@ export const useAppStore = create<AppState>()((set) => ({
     if (!isSyncConfigured()) return;
     const { currentEmail } = await import('../sync/auth');
     try {
-      set({ syncEmail: await currentEmail() });
+      const syncEmail = await currentEmail();
+      set(syncEmail ? { syncEmail } : { syncEmail, syncFailing: false });
     } catch {
-      set({ syncEmail: null });
+      // The sign-in ran out and the server couldn't renew it.
+      set({ syncEmail: null, syncFailing: navigator.onLine });
     }
   },
 
   async runSync() {
-    const state = useAppStore.getState();
     const { isSyncConfigured } = await import('../sync/client');
-    if (!isSyncConfigured() || !state.syncEmail || !state.sessionKey) return;
-    if (state.syncStatus === 'syncing') return;
+    const { syncEmail, sessionKey, dataEpoch, lastSyncedEpoch } = useAppStore.getState();
+    if (!isSyncConfigured() || !syncEmail || !sessionKey) return;
+    if (syncRunning) {
+      syncAgain = true;
+      return;
+    }
+    syncRunning = true;
 
-    set({ syncStatus: 'syncing' });
+    const dirty = dataEpoch !== lastSyncedEpoch;
+    // A routine check that finds nothing new shouldn't flash "syncing".
+    if (dirty) set({ syncStatus: 'syncing' });
     const kdf = (await db.meta.get('kdfParams'))?.value as KdfParams;
     let remote: RemoteVault | null = null;
     try {
       const { supabaseGateway } = await import('../sync/gateway');
       const { syncNow } = await import('../sync/vaultSync');
-      const { exportBackup, getDailyBudget, importBackup } = await import('../db/repo');
+      const repo = await import('../db/repo');
       const { getDeviceId } = await import('../sync/deviceId');
 
       // The edits a sync covers are those made before it copied the data. Any
       // made while it runs must still count as unsynced afterwards.
-      let coveredEpoch = useAppStore.getState().dataEpoch;
+      let coveredEpoch = dataEpoch;
+      let replacedEdits = false;
+      let pulled = false;
       const gateway = supabaseGateway();
-      const dirty = useAppStore.getState().dataEpoch !== useAppStore.getState().lastSyncedEpoch;
-      let safetyJson: string | null = null;
-      const result = await syncNow({
+      const { action, version } = await syncNow({
         gateway: {
           ...gateway,
           fetch: async () => {
@@ -342,27 +357,41 @@ export const useAppStore = create<AppState>()((set) => ({
             return remote;
           },
         },
-        sessionKey: state.sessionKey,
+        sessionKey,
         kdf,
         deviceId: getDeviceId(),
         localVersion: useAppStore.getState().syncVersion,
         dirty,
         exportBackup: () => {
           coveredEpoch = useAppStore.getState().dataEpoch;
-          return exportBackup();
+          return repo.exportBackup();
         },
-        importBackup: async (json) => {
-          await importBackup(json);
+        applyRemote: async (json) => {
+          set({ syncStatus: 'syncing' });
+          pulled = true;
+          const snapshot = await repo.exportBackup();
+          const base = (await db.meta.get('sync-base'))?.value as { json: string } | undefined;
+          let ahead = false;
+          if (base) {
+            ahead = await repo.mergeBackup(json, base.json);
+          } else {
+            // Last synced by a version that kept no common copy: the server's wins.
+            replacedEdits = dirty;
+            await repo.importBackup(json);
+          }
           coveredEpoch = useAppStore.getState().dataEpoch;
+          // After the import, which replaces the whole meta table.
+          await db.meta.put({ key: 'sync-safety', value: { json: snapshot, at: Date.now() } });
+          return ahead;
         },
-        // Held in memory: the pull's import replaces the whole meta table, so
-        // the snapshot is written after it (below), not before.
-        saveSafetyBackup: (json) => {
-          safetyJson = json;
-        },
-        onVersion: async (version) => {
-          await db.meta.put({ key: 'sync', value: { version } });
-          set({ syncVersion: version, lastSyncedEpoch: coveredEpoch });
+        onVersion: async (version, json, ahead) => {
+          await db.meta.bulkPut([
+            { key: 'sync', value: { version } },
+            { key: 'sync-base', value: { json } },
+          ]);
+          set({ syncVersion: version });
+          if (ahead) return;
+          set({ lastSyncedEpoch: coveredEpoch });
           if (useAppStore.getState().dataEpoch === coveredEpoch) {
             set({ dirtyMarked: false });
             await db.meta.delete('dirty');
@@ -370,23 +399,41 @@ export const useAppStore = create<AppState>()((set) => ({
         },
       });
 
-      // A pull replaced local data — reload decrypted caches + settings.
-      if (result.action === 'pull') {
-        if (safetyJson !== null) {
-          await db.meta.put({ key: 'sync-safety', value: { json: safetyJson, at: Date.now() } });
+      // Synced by a version that kept no common copy: remember one from now on.
+      if (action === 'noop' && (await db.meta.where('key').equals('sync-base').count()) === 0) {
+        const vault = await gateway.fetch();
+        if (vault?.version === version) {
+          const { decryptVault } = await import('../sync/vaultCrypto');
+          const json = await decryptVault(sessionKey, vault.ciphertext);
+          await db.meta.put({ key: 'sync-base', value: { json } });
         }
-        const settingsRow = await db.meta.get('settings');
-        set({
-          syncReplacedEdits: dirty,
-          accounts: null,
-          categories: null,
-          transactions: null,
-          transactionsEpoch: -1,
-          dailyBudget: await getDailyBudget(),
-          settings: (settingsRow?.value as Settings) ?? DEFAULT_SETTINGS,
-        });
       }
-      set({ syncStatus: 'idle', lastSyncedAt: Date.now() });
+
+      // Local data changed: replace the decrypted copies in one go, so no screen
+      // goes blank or shows one device's accounts with another's transactions.
+      if (pulled && useAppStore.getState().sessionKey === sessionKey) {
+        const transactionsEpoch = useAppStore.getState().dataEpoch;
+        const [accounts, categories, history, dailyBudget, settingsRow] = await Promise.all([
+          repo.listAccounts(),
+          repo.listCategories(),
+          repo.readTransactions(),
+          repo.getDailyBudget(),
+          db.meta.get('settings'),
+        ]);
+        // Locked in the meantime: nothing decrypted may reach the store.
+        if (useAppStore.getState().sessionKey === sessionKey) {
+          set({
+            accounts,
+            categories,
+            ...history,
+            transactionsEpoch,
+            dailyBudget,
+            settings: (settingsRow?.value as Settings) ?? DEFAULT_SETTINGS,
+          });
+        }
+        if (replacedEdits) set({ syncReplacedEdits: true });
+      }
+      set({ syncStatus: 'idle', syncFailing: false, lastSyncedAt: Date.now() });
     } catch {
       // Another passphrase (changed elsewhere, or a device set up on its own)
       // will fail every time, so it needs the user rather than a retry.
@@ -397,7 +444,13 @@ export const useAppStore = create<AppState>()((set) => ({
         incoming !== null &&
         incoming.version > useAppStore.getState().syncVersion &&
         incoming.kdf.saltB64 !== kdf.saltB64;
-      set({ syncStatus: locked ? 'passphrase' : 'error' });
+      set({ syncStatus: locked ? 'passphrase' : 'error', syncFailing: navigator.onLine });
+    } finally {
+      syncRunning = false;
+      if (syncAgain) {
+        syncAgain = false;
+        void useAppStore.getState().runSync();
+      }
     }
   },
 
@@ -423,7 +476,10 @@ export const useAppStore = create<AppState>()((set) => ({
     const hadVault = Boolean(await db.meta.get('kdfParams'));
     const snapshot = hadVault ? await exportBackup() : null;
     await importBackup(json);
-    await db.meta.put({ key: 'sync', value: { version: remote.version } });
+    await db.meta.bulkPut([
+      { key: 'sync', value: { version: remote.version } },
+      { key: 'sync-base', value: { json } },
+    ]);
     await db.meta.delete('dirty');
     if (snapshot !== null) {
       await db.meta.put({ key: 'sync-safety', value: { json: snapshot, at: Date.now() } });
