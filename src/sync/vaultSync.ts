@@ -15,8 +15,8 @@ export interface RemoteVault {
 }
 
 export interface VaultGateway {
-  /** The server's version alone, to see cheaply whether there is anything to fetch. */
-  version(): Promise<number | null>;
+  /** Which copy the server holds, to see cheaply whether there is anything to fetch. */
+  head(): Promise<{ version: number; saltB64: string } | null>;
   fetch(): Promise<RemoteVault | null>;
   /** Push a new version; `ok: false` signals a version conflict. */
   push(row: {
@@ -35,12 +35,14 @@ export interface SyncDeps {
   kdf: KdfParams;
   deviceId: string;
   localVersion: number;
+  /** The passphrase salt of the copy `localVersion` belongs to. */
+  agreedSalt: string;
   dirty: boolean;
   exportBackup: () => Promise<string>;
   /** Bring the server's data in; true if this device still has changes it lacks. */
   applyRemote: (json: string) => Promise<boolean>;
   /** The server holds `json` as `version`; `ahead` = there is more to upload. */
-  onVersion: (version: number, json: string, ahead: boolean) => void | Promise<void>;
+  onVersion: (version: number, json: string, kdf: KdfParams, ahead: boolean) => void | Promise<void>;
 }
 
 export interface SyncResult {
@@ -52,21 +54,27 @@ const ATTEMPTS = 4;
 
 export async function syncNow(deps: SyncDeps): Promise<SyncResult> {
   const { gateway, sessionKey } = deps;
-  let { localVersion, dirty } = deps;
+  let { localVersion, agreedSalt, dirty } = deps;
   let action: SyncAction = 'push';
 
-  if (!dirty && (await gateway.version()) === localVersion) {
-    return { action: 'noop', version: localVersion };
+  if (!dirty) {
+    const head = await gateway.head();
+    if (head?.version === localVersion && head.saltB64 === agreedSalt) {
+      return { action: 'noop', version: localVersion };
+    }
   }
 
   // Each failed upload means another device got in first: merge that, and retry.
   for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
     const remote = await gateway.fetch();
-    if (remote && remote.version > localVersion) {
+    // Version numbers only compare within one copy. If the server's was deleted and
+    // made anew by another device, they start over, but its salt is a different one.
+    if (remote && (remote.version > localVersion || remote.kdf.saltB64 !== agreedSalt)) {
       const json = await decryptVault(sessionKey, remote.ciphertext);
       dirty = await deps.applyRemote(json);
       localVersion = remote.version;
-      await deps.onVersion(localVersion, json, dirty);
+      agreedSalt = remote.kdf.saltB64;
+      await deps.onVersion(localVersion, json, remote.kdf, dirty);
       if (!dirty) return { action: 'pull', version: localVersion };
       action = 'merge';
     }
@@ -80,7 +88,7 @@ export async function syncNow(deps: SyncDeps): Promise<SyncResult> {
       deviceId: deps.deviceId,
     });
     if (ok) {
-      await deps.onVersion(version, json, false);
+      await deps.onVersion(version, json, deps.kdf, false);
       return { action, version };
     }
   }

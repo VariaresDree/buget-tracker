@@ -14,11 +14,11 @@ interface VaultRow {
 
 export function supabaseGateway(): VaultGateway {
   return {
-    async version(): Promise<number | null> {
+    async head() {
       const sb = await getSupabase();
-      const { data, error } = await sb.from('vaults').select('version').maybeSingle<VaultRow>();
+      const { data, error } = await sb.from('vaults').select('version, kdf').maybeSingle<VaultRow>();
       if (error) throw error;
-      return data?.version ?? null;
+      return data && { version: data.version, saltB64: data.kdf.saltB64 };
     },
 
     async fetch(): Promise<RemoteVault | null> {

@@ -7,6 +7,8 @@ import {
   runDueRecurring, setDailyBudget, updateAccount, updateTransaction,
 } from '../db/repo';
 import { restoreBackup, restoreSafetySnapshot } from '../lib/backupFile';
+import { toBase64 } from '../crypto/envelope';
+import { deriveKey } from '../crypto/keys';
 import { decryptVault, encryptVault } from '../sync/vaultCrypto';
 import type { VaultData } from '../sync/mergeVault';
 import type { RemoteVault } from '../sync/vaultSync';
@@ -27,7 +29,7 @@ vi.mock('../sync/auth', () => ({
 }));
 vi.mock('../sync/gateway', () => ({
   supabaseGateway: () => ({
-    version: async () => remote?.version ?? null,
+    head: async () => remote && { version: remote.version, saltB64: remote.kdf.saltB64 },
     fetch: async () => remote,
     push: async (row: RemoteVault) => {
       await duringPush?.();
@@ -369,7 +371,7 @@ describe('a synced copy under another passphrase', () => {
   test('says when that copy was last changed', async () => {
     await phoneMeetsOtherCopy();
     expect(store().syncStatus).toBe('passphrase');
-    expect(store().syncedCopy).toEqual({ version: 1, updatedAt: '2026-07-19T16:51:09Z' });
+    expect(store().syncedCopy).toMatchObject({ version: 1, updatedAt: '2026-07-19T16:51:09Z' });
   });
 
   test('can be replaced with what is on this device', async () => {
@@ -389,7 +391,7 @@ describe('a synced copy under another passphrase', () => {
     await store().keepThisDevice();
     expect(remote).toBe(newer);
     expect(store().syncStatus).toBe('passphrase');
-    expect(store().syncedCopy).toEqual({ version: 2, updatedAt: '2026-12-26T00:00:00Z' });
+    expect(store().syncedCopy).toMatchObject({ version: 2, updatedAt: '2026-12-26T00:00:00Z' });
   });
 
   test('is still replaced after a restart, if the upload had failed', async () => {
@@ -400,5 +402,63 @@ describe('a synced copy under another passphrase', () => {
     duringPush = null;
     await restartAndUnlock('phone passphrase');
     expect((await onServer()).tables.accounts.map((a) => a.name)).toEqual(['Phone']);
+  });
+});
+
+describe('an old device, after the synced copy was deleted and another device made a new one', () => {
+  /** Synced as version 1 long ago; the server now has a different vault, also version 1. */
+  async function oldDevice(edited: boolean) {
+    await addAccount({ name: 'Old', type: 'cash', startingBalance: 0 });
+    await store().runSync();
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const key = await deriveKey('the phone passphrase', salt);
+    remote = {
+      ciphertext: await encryptVault(key, await exportBackup()),
+      kdf: { ...remote!.kdf, saltB64: toBase64(salt) },
+      version: 1,
+      updatedAt: '2026-12-25T16:53:04Z',
+    };
+    if (edited) await addAccount({ name: 'Edited later', type: 'cash', startingBalance: 0 });
+    return remote;
+  }
+
+  test.each([[true], [false]])('asks instead of overwriting it (edited since: %s)', async (edited) => {
+    const phones = await oldDevice(edited);
+    await store().runSync();
+    expect(remote).toBe(phones);
+    expect(store().syncStatus).toBe('passphrase');
+    expect(store().syncedCopy).toMatchObject({ version: 1, updatedAt: '2026-12-25T16:53:04Z' });
+  });
+
+  test('also when it last synced with a version that kept neither copy nor passphrase setup', async () => {
+    const phones = await oldDevice(true);
+    await db.meta.put({ key: 'sync', value: { version: 1 } });
+    await db.meta.delete('sync-base');
+    await store().runSync();
+    expect(remote).toBe(phones);
+    expect(store().syncStatus).toBe('passphrase');
+  });
+
+  test('devices that synced before this was checked carry on as they were', async () => {
+    await addAccount({ name: 'Mine', type: 'cash', startingBalance: 0 });
+    await store().runSync();
+    await db.meta.put({ key: 'sync', value: { version: 1 } }); // as it was written until now
+    await store().runSync();
+    expect(store().syncStatus).toBe('idle');
+    expect(remote?.version).toBe(1);
+
+    await changePassphrase(PASS, 'a newer passphrase');
+    await store().runSync();
+    expect(store().syncStatus).toBe('idle');
+    expect(remote?.version).toBe(2);
+  });
+
+  test('can still replace it, if that is what is chosen', async () => {
+    await oldDevice(true);
+    await store().runSync();
+    await store().keepThisDevice();
+    expect(store().syncStatus).toBe('idle');
+    expect(remote?.version).toBe(2);
+    expect((await onServer()).tables.accounts.map((a) => a.name).sort()).toEqual(['Edited later', 'Old']);
   });
 });

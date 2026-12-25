@@ -18,7 +18,11 @@ beforeEach(async () => {
   useAppStore.setState({
     syncEmail: 'me@example.test',
     syncStatus: 'passphrase',
-    syncedCopy: { version: 1, updatedAt: '2026-07-19T12:00:00Z' },
+    syncedCopy: {
+      version: 1,
+      updatedAt: '2026-07-19T12:00:00Z',
+      kdf: { saltB64: 'c2FsdA==', iterations: 1, hash: 'SHA-256' },
+    },
     transactions: Array.from({ length: 146 }, () => ({}) as Transaction),
     keepThisDevice,
     openSyncedVault,
