@@ -350,3 +350,55 @@ describe('a sync that is not working', () => {
     expect(store().syncFailing).toBe(true);
   });
 });
+
+describe('a synced copy under another passphrase', () => {
+  /** A phone with its own data and passphrase signs in to an account that has a copy. */
+  async function phoneMeetsOtherCopy() {
+    await addAccount({ name: 'Computer', type: 'bank', startingBalance: 0 });
+    await store().runSync();
+    remote = { ...remote!, updatedAt: '2026-07-19T16:51:09Z' };
+    await db.delete();
+    await db.open();
+    useAppStore.setState(initialState, true);
+    await store().setupPassphrase('phone passphrase');
+    await addAccount({ name: 'Phone', type: 'cash', startingBalance: 0 });
+    useAppStore.setState({ syncEmail: 'me@example.test' });
+    await store().runSync();
+  }
+
+  test('says when that copy was last changed', async () => {
+    await phoneMeetsOtherCopy();
+    expect(store().syncStatus).toBe('passphrase');
+    expect(store().syncedCopy).toEqual({ version: 1, updatedAt: '2026-07-19T16:51:09Z' });
+  });
+
+  test('can be replaced with what is on this device', async () => {
+    await phoneMeetsOtherCopy();
+    await store().keepThisDevice();
+    expect(store().syncStatus).toBe('idle');
+    expect(store().syncedCopy).toBeNull();
+    expect(remote?.version).toBe(2);
+    expect((await onServer()).tables.accounts.map((a) => a.name)).toEqual(['Phone']);
+    expect(await names()).toEqual(['Phone']);
+  });
+
+  test('is not replaced if it changed after the question was asked', async () => {
+    await phoneMeetsOtherCopy();
+    remote = { ...remote!, version: 2, updatedAt: '2026-12-26T00:00:00Z' };
+    const newer = remote;
+    await store().keepThisDevice();
+    expect(remote).toBe(newer);
+    expect(store().syncStatus).toBe('passphrase');
+    expect(store().syncedCopy).toEqual({ version: 2, updatedAt: '2026-12-26T00:00:00Z' });
+  });
+
+  test('is still replaced after a restart, if the upload had failed', async () => {
+    await phoneMeetsOtherCopy();
+    duringPush = () => Promise.reject(new Error('connection lost'));
+    await store().keepThisDevice();
+    expect(store().syncStatus).toBe('error');
+    duringPush = null;
+    await restartAndUnlock('phone passphrase');
+    expect((await onServer()).tables.accounts.map((a) => a.name)).toEqual(['Phone']);
+  });
+});

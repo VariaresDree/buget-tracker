@@ -77,7 +77,7 @@ export default function SyncSection() {
                   ? `Last synced ${new Date(lastSyncedAt).toLocaleTimeString()}.`
                   : 'Not synced yet.'}
           </p>
-          {syncStatus === 'passphrase' && <OpenSyncedVaultForm />}
+          {syncStatus === 'passphrase' && <ChooseCopy />}
           <div className="backup-actions">
             <button onClick={() => void runSync()} disabled={syncStatus === 'syncing'}>
               Sync now
@@ -120,45 +120,89 @@ export default function SyncSection() {
   );
 }
 
-/** Shown when the synced data needs a different passphrase than this device's. */
-function OpenSyncedVaultForm() {
+/**
+ * Shown when the synced copy has a different passphrase than this device. They can't
+ * be merged without both, so the user picks one, seeing what each side holds.
+ */
+function ChooseCopy() {
   const openSyncedVault = useAppStore((s) => s.openSyncedVault);
+  const keepThisDevice = useAppStore((s) => s.keepThisDevice);
+  const updatedAt = useAppStore((s) => s.syncedCopy?.updatedAt);
+  const count = useAppStore((s) => s.transactions?.length ?? 0);
   const [passphrase, setPassphrase] = useState('');
   const { error, fail, invalid } = useFieldError();
   const [busy, run] = useBusy();
 
+  const here = `${count.toLocaleString()} transaction${count === 1 ? '' : 's'}`;
+  const changed = updatedAt
+    ? `last changed ${new Date(updatedAt).toLocaleDateString(undefined, { dateStyle: 'long' })}`
+    : null;
+
+  function onKeep() {
+    const which = changed ? `The synced copy (${changed})` : 'The synced copy';
+    if (
+      window.confirm(
+        `Replace the synced copy with the ${here} on this device? ${which} can’t be brought back.`,
+      )
+    ) {
+      void run(keepThisDevice);
+    }
+  }
+
   function onSubmit(e: FormEvent) {
     e.preventDefault();
+    if (
+      count > 0 &&
+      !window.confirm(
+        `Replace the ${here} on this device with the synced copy? What is here now can be restored under Backup.`,
+      )
+    ) {
+      return;
+    }
     void run(async () => {
       try {
         await openSyncedVault(passphrase);
       } catch {
-        fail('synced-passphrase', 'That passphrase does not open the synced data.');
+        fail('synced-passphrase', 'That passphrase does not open the synced copy.');
       }
     });
   }
 
   return (
-    <form className="panel-form" onSubmit={onSubmit}>
+    <>
       <p className="muted">
-        Your synced data uses a different passphrase than this device. Enter the one from your
-        other device to use that data here. It replaces what is on this device; a copy is kept
-        under Backup.
+        This device and your synced copy have different passphrases, so they can’t be combined.
+        Choose which one to keep.
       </p>
-      <label htmlFor="synced-passphrase">Passphrase of the synced data</label>
-      <PassphraseInput
-        id="synced-passphrase"
-        {...invalid('synced-passphrase')}
-        autoComplete="off"
-        value={passphrase}
-        onChange={(e) => setPassphrase(e.target.value)}
-      />
-      <FieldError error={error} field="synced-passphrase" />
-      <div className="form-actions">
-        <button type="submit" className="btn-primary" disabled={busy}>
-          {busy ? 'Opening…' : 'Use synced data'}
+      <div className="copy-choice">
+        <h4>This device</h4>
+        <p className="muted">
+          {here}. Keeping it uploads it in place of the synced copy. Your other devices will ask for
+          this device’s passphrase.
+        </p>
+        <button type="button" className="secondary" disabled={busy} onClick={onKeep}>
+          Keep this device’s data
         </button>
       </div>
-    </form>
+      <form className="copy-choice" onSubmit={onSubmit}>
+        <h4>Synced copy</h4>
+        <p className="muted">
+          {changed && `${changed[0].toUpperCase()}${changed.slice(1)}. `}Using it replaces what is on
+          this device.
+        </p>
+        <label htmlFor="synced-passphrase">Passphrase of the synced copy</label>
+        <PassphraseInput
+          id="synced-passphrase"
+          {...invalid('synced-passphrase')}
+          autoComplete="off"
+          value={passphrase}
+          onChange={(e) => setPassphrase(e.target.value)}
+        />
+        <FieldError error={error} field="synced-passphrase" />
+        <button type="submit" className="secondary" disabled={busy || passphrase === ''}>
+          Use the synced copy
+        </button>
+      </form>
+    </>
   );
 }

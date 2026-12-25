@@ -76,6 +76,8 @@ interface AppState {
   syncStatus: SyncStatus;
   /** The last attempt failed though the device was online: nothing is backed up by sync. */
   syncFailing: boolean;
+  /** The server's copy, while `syncStatus` is 'passphrase' and the user has to choose. */
+  syncedCopy: Pick<RemoteVault, 'version' | 'updatedAt'> | null;
   lastSyncedAt: number | null;
   syncVersion: number; // last reconciled server version
   dataEpoch: number; // bumped on every local write
@@ -115,6 +117,8 @@ interface AppState {
   restoreFromSync: (email: string, password: string, passphrase: string) => Promise<void>;
   /** Replace this device's data with the synced data; rejects on a wrong passphrase. */
   openSyncedVault: (passphrase: string) => Promise<void>;
+  /** The other way round: replace the synced data with this device's. */
+  keepThisDevice: () => Promise<void>;
 }
 
 // One sync at a time; a request made during one runs right after it.
@@ -138,6 +142,7 @@ export const useAppStore = create<AppState>()((set) => ({
   syncEmail: null,
   syncStatus: 'idle',
   syncFailing: false,
+  syncedCopy: null,
   lastSyncedAt: null,
   syncVersion: 0,
   dataEpoch: 0,
@@ -433,7 +438,7 @@ export const useAppStore = create<AppState>()((set) => ({
         }
         if (replacedEdits) set({ syncReplacedEdits: true });
       }
-      set({ syncStatus: 'idle', syncFailing: false, lastSyncedAt: Date.now() });
+      set({ syncStatus: 'idle', syncFailing: false, syncedCopy: null, lastSyncedAt: Date.now() });
     } catch {
       // Another passphrase (changed elsewhere, or a device set up on its own)
       // will fail every time, so it needs the user rather than a retry.
@@ -444,7 +449,11 @@ export const useAppStore = create<AppState>()((set) => ({
         incoming !== null &&
         incoming.version > useAppStore.getState().syncVersion &&
         incoming.kdf.saltB64 !== kdf.saltB64;
-      set({ syncStatus: locked ? 'passphrase' : 'error', syncFailing: navigator.onLine });
+      set({
+        syncStatus: locked ? 'passphrase' : 'error',
+        syncFailing: navigator.onLine,
+        syncedCopy: locked ? { version: incoming.version, updatedAt: incoming.updatedAt } : null,
+      });
     } finally {
       syncRunning = false;
       if (syncAgain) {
@@ -458,6 +467,19 @@ export const useAppStore = create<AppState>()((set) => ({
     const { signIn } = await import('../sync/auth');
     await signIn(email, password);
     await useAppStore.getState().openSyncedVault(passphrase);
+  },
+
+  async keepThisDevice() {
+    // Count the copy they were asked about as seen, and everything here as unsynced,
+    // so the next sync uploads over it. A newer one is not covered: that asks again.
+    const version = useAppStore.getState().syncedCopy?.version ?? 0;
+    await db.meta.bulkPut([
+      { key: 'sync', value: { version } },
+      { key: 'dirty', value: true },
+    ]);
+    await db.meta.delete('sync-base');
+    set({ syncVersion: version, lastSyncedEpoch: -1, dirtyMarked: true, syncStatus: 'idle' });
+    await useAppStore.getState().runSync();
   },
 
   async openSyncedVault(passphrase) {
@@ -487,7 +509,7 @@ export const useAppStore = create<AppState>()((set) => ({
 
     // Boot into the restored vault.
     useAppStore.getState().lockNow();
-    set({ syncStatus: 'idle' });
+    set({ syncStatus: 'idle', syncedCopy: null });
     await useAppStore.getState().init();
     await useAppStore.getState().unlock(passphrase);
   },

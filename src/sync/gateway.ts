@@ -9,6 +9,7 @@ interface VaultRow {
   ciphertext: string;
   kdf: RemoteVault['kdf'];
   version: number;
+  updated_at: string;
 }
 
 export function supabaseGateway(): VaultGateway {
@@ -24,10 +25,12 @@ export function supabaseGateway(): VaultGateway {
       const sb = await getSupabase();
       const { data, error } = await sb
         .from('vaults')
-        .select('ciphertext, kdf, version')
+        .select('ciphertext, kdf, version, updated_at')
         .maybeSingle<VaultRow>();
       if (error) throw error;
-      return data ? { ciphertext: data.ciphertext, kdf: data.kdf, version: data.version } : null;
+      if (!data) return null;
+      const { ciphertext, kdf, version, updated_at: updatedAt } = data;
+      return { ciphertext, kdf, version, updatedAt };
     },
 
     async push(row) {

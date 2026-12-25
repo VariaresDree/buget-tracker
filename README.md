@@ -48,6 +48,9 @@ shows "Sync problem"; resume the project from the Supabase dashboard within a ye
 If both devices change things while apart, both sets of changes are kept. When both edit
 the same field of the same entry, the later edit wins, and an edit beats a deletion.
 
+If a device was set up on its own, with its own passphrase, its data can't be combined with
+the synced copy. Settings then shows both and asks which one to keep.
+
 There is no way to recover a forgotten passphrase. Keep a backup file as well
 (**Settings → Export backup**).
 
