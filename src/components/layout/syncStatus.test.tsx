@@ -8,7 +8,7 @@ import SyncBadge from './SyncBadge';
 
 beforeEach(resetApp);
 
-const signedIn = { syncEmail: 'me@example.test', lockStatus: 'unlocked' } as const;
+const signedIn = { syncEmail: 'me@example.test', lockStatus: 'unlocked', syncVersion: 1 } as const;
 
 describe('the sync status in the header', () => {
   const badge = () => screen.queryByRole('button', { name: /^Sync/ });
@@ -29,6 +29,14 @@ describe('the sync status in the header', () => {
     expect(badge()).toHaveTextContent('Sync problem');
     act(() => useAppStore.setState({ syncStatus: 'idle', syncFailing: false, dataEpoch: 1 }));
     expect(badge()).toHaveTextContent('Syncing'); // an edit is waiting its few seconds
+  });
+
+  test('never says synced before the first upload has gone through', () => {
+    useAppStore.setState({ ...signedIn, syncVersion: 0 }); // just signed in
+    render(<SyncBadge />);
+    expect(badge()).toHaveTextContent('Syncing');
+    act(() => useAppStore.setState({ syncVersion: 1 }));
+    expect(badge()).toHaveTextContent('Synced');
   });
 
   test('says offline, and recovers when the connection is back', () => {

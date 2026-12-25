@@ -1677,6 +1677,25 @@ input[type='color'] {
   margin: 0;
 }
 
+/* One of the two copies to choose from */
+.copy-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--border);
+}
+
+.copy-choice h4 {
+  margin: 0;
+  font-size: var(--fs-body);
+}
+
+.copy-choice .passphrase-field {
+  width: 100%;
+}
+
 @media (min-width: 768px) {
   .app-main {
     padding-bottom: calc(var(--sp-7) + var(--sp-6));

@@ -17,7 +17,8 @@ export default function SyncBadge() {
   const usesSync = useAppStore((s) => s.syncEmail !== null || s.syncFailing);
   const status = useAppStore((s) => s.syncStatus);
   const failing = useAppStore((s) => s.syncFailing);
-  const waiting = useAppStore((s) => s.dataEpoch !== s.lastSyncedEpoch);
+  // Version 0: signed in, but nothing has reached the server yet.
+  const waiting = useAppStore((s) => s.syncVersion === 0 || s.dataEpoch !== s.lastSyncedEpoch);
   const setActiveTab = useAppStore((s) => s.setActiveTab);
   if (!usesSync) return null;
 

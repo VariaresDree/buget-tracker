@@ -10,6 +10,8 @@ export interface RemoteVault {
   ciphertext: string;
   kdf: KdfParams;
   version: number;
+  /** When it was uploaded, by the server's clock. */
+  updatedAt?: string;
 }
 
 export interface VaultGateway {
