@@ -6,12 +6,13 @@ import { useBackClose } from '../../hooks/useBackClose';
 import { useCategories } from '../../hooks/useCategories';
 import { useSymbolOf } from '../../hooks/useSymbolOf';
 import { computeBalances } from '../../lib/balances';
+import { budgetPlan } from '../../lib/budgetPlan';
 import { budgetRows, categorySpend, monthTotals } from '../../lib/budgets';
 import { groupCategories, rollUpSpend } from '../../lib/categoryTree';
 import { pieData } from '../../lib/charts';
 import { currencySymbol, isForeign, mainSpending } from '../../lib/currency';
 import { addMonths, formatMonth, monthOf, todayISO } from '../../lib/dates';
-import { useAppStore } from '../../store/useAppStore';
+import { mayLeave, useAppStore } from '../../store/useAppStore';
 import EmptyState from '../common/EmptyState';
 import ErrorBoundary from '../common/ErrorBoundary';
 import AccountChips from './AccountChips';
@@ -21,6 +22,7 @@ import BudgetBar from './BudgetBar';
 import BudgetPlanner from './BudgetPlanner';
 import ComingUp from './ComingUp';
 import DailyTracker from './DailyTracker';
+import TrophyStrip from './TrophyStrip';
 
 // The chart library is over a third of the app's code. AppShell fetches it early.
 const CategoryPie = lazy(() => import('./CategoryPie'));
@@ -95,7 +97,11 @@ export default function DashboardScreen() {
   const slices = useMemo(() => pieData(categories, rolled), [categories, rolled]);
   const hasBudgets = categories.some((c) => c.monthlyCap !== null);
   const [planning, setPlanning] = useState(false);
-  const closePlanner = () => setPlanning(false);
+  function closePlanner() {
+    if (!mayLeave()) return false;
+    setPlanning(false);
+    return true;
+  }
   useBackClose(planning, closePlanner);
 
   function barProps({ id, name, color }: Category) {
@@ -116,7 +122,7 @@ export default function DashboardScreen() {
 
   return (
     <section>
-      <div className="screen-head">
+      <div className="screen-head" data-kicker="Monthly Chronicle">
         <h2>Home</h2>
         <div className="month-nav">
           <button
@@ -190,7 +196,12 @@ export default function DashboardScreen() {
                 title="No budgets set yet"
                 hint="Give a category a monthly cap to track your spending against it."
                 actionLabel="Set a budget"
-                onAction={() => setActiveTab('categories')}
+                onAction={() =>
+                  // Nothing spent lately to plan from: they are set one by one there.
+                  budgetPlan(categories, transactions, todayISO()).length > 0
+                    ? setPlanning(true)
+                    : setActiveTab('categories')
+                }
               />
             )
           ) : (
@@ -241,6 +252,10 @@ export default function DashboardScreen() {
           </ErrorBoundary>
         </div>
       </div>
+
+      {allTransactions && transactions && categoriesLoaded && accountsLoaded && (
+        <TrophyStrip history={allTransactions} spending={transactions} categories={categories} />
+      )}
     </section>
   );
 }

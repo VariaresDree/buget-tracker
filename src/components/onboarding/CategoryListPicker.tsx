@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type CSSProperties } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { deleteCategory } from '../../db/repo';
 import { useBusy } from '../../hooks/useBusy';
@@ -140,7 +140,7 @@ export default function CategoryListPicker({ onDone, onBack }: Props) {
                   <span
                     className="row-avatar"
                     aria-hidden="true"
-                    style={{ background: `${group.color}22`, color: group.color }}
+                    style={{ '--sigil': group.color } as CSSProperties}
                   >
                     <Icon size={20} strokeWidth={1.75} />
                   </span>

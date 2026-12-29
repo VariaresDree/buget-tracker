@@ -56,7 +56,7 @@ export default function AccountsScreen() {
 
   return (
     <section>
-      <div className="screen-head">
+      <div className="screen-head" data-kicker="Treasury Pouches">
         <h2>Accounts</h2>
         {/* When empty, the empty-state CTA is the single primary action. */}
         {accounts.length > 0 && (

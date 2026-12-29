@@ -1,10 +1,35 @@
 /* ============================================================
-   Design tokens — "Calm ledger"
-   Warm paper neutrals, a deep teal accent, flat cards with
-   hairline borders. The accent is kept separate from the
-   financial semantics (income green / expense red) so colour
-   never carries two meanings at once.
+   Design tokens — "Celestial treasury"
+   Two skies for one vault. Astral Vault (dark): obsidian, gold
+   and astral cyan. Liyue Golden Treasury (light): parchment and
+   gold. Gold is for actions and ornament; what money is doing
+   keeps its own colours (green in, crimson over), so colour
+   never carries two meanings at once. Every drawing is original.
    ============================================================ */
+
+/* Bundled, so the app looks the same offline and asks no font server for anything.
+   The second Manrope file has the currency signs, ₱ among them. */
+@font-face {
+  font-family: 'Manrope Variable';
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Manrope Variable';
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('@fontsource-variable/manrope/files/manrope-latin-ext-wght-normal.woff2') format('woff2');
+  unicode-range: U+100-130, U+134-151, U+154-24F, U+1E00-1EFF, U+20A0-20AB, U+20AD-20C0;
+}
+
+@font-face {
+  font-family: 'Cinzel Variable';
+  font-weight: 400 900;
+  font-display: swap;
+  src: url('@fontsource-variable/cinzel/files/cinzel-latin-wght-normal.woff2') format('woff2');
+}
 
 :root {
   /* spacing — 4/8 rhythm */
@@ -16,19 +41,20 @@
   --sp-6: 32px;
   --sp-7: 48px;
 
-  /* radius */
-  --r-sm: 6px;
-  --r-md: 8px;
-  --r-lg: 10px;
+  /* radius: crisp cards, round buttons */
+  --r-sm: 4px;
+  --r-md: 6px;
+  --r-lg: 6px;
   --r-full: 999px;
 
   /* type scale */
-  --fs-display: 2rem;
-  --fs-title: 1.25rem;
+  --fs-display: 2.125rem;
+  --fs-title: 1.375rem;
   --fs-heading: 1.0625rem;
   --fs-body: 1rem;
   --fs-label: 0.875rem;
   --fs-caption: 0.75rem;
+  --font-title: 'Cinzel Variable', Georgia, 'Times New Roman', serif;
 
   /* motion */
   --dur-fast: 150ms;
@@ -36,10 +62,15 @@
   --dur-slow: 300ms;
   --ease-out: cubic-bezier(0.2, 0, 0, 1);
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --spring: cubic-bezier(0.34, 1.4, 0.5, 1);
 
   --tap: 44px;
 
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  /* the four-point star used for bullets, badges and sparkles */
+  --star: polygon(50% 0, 59% 41%, 100% 50%, 59% 59%, 50% 100%, 41% 59%, 0 50%, 41% 41%);
+  --gold-fill: linear-gradient(180deg, var(--gold-1), var(--gold-2));
+
+  font-family: 'Manrope Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   font-size: 16px;
   line-height: 1.5;
 }
@@ -47,45 +78,85 @@
 /* Light is the base palette (also forced for theme = "light"). */
 :root,
 :root[data-theme='light'] {
-  --bg: #f6f4ef;
-  --surface: #fffefb;
-  --surface-2: #efece4;
-  --border: #e3dfd5;
-  --border-strong: #8a8475; /* control outlines: 3:1 on surface and bg */
-  --text: #1c1b18;
-  --text-dim: #5f5c53;
-  --accent: #155e75;
-  --accent-soft: #dff0f4;
-  --on-accent: #ffffff;
-  --income: #17753a;
-  --income-soft: #e4f3e8;
-  --danger: #c2261f;
-  --danger-soft: #fbe9e7;
-  --warning: #d97706;
-  --shadow-1: none; /* flat: cards are defined by their hairline border */
-  --shadow-2: 0 4px 12px rgba(28, 27, 24, 0.08);
-  --shadow-3: 0 8px 24px rgba(28, 27, 24, 0.16);
+  --bg: #f6eedd;
+  --surface: #fffdf5;
+  --surface-2: #f3e7cd;
+  --border: #e4d4b0;
+  --border-strong: #8d7a52; /* control outlines: 3:1 on surface and bg */
+  --text: #2c2216;
+  --text-dim: #67573d;
+  --accent: #7a500e;
+  --accent-soft: #faebc8;
+  --on-accent: #2b1d05;
+  --gold: #c08f33;
+  --gold-1: #f7dd9a;
+  --gold-2: #dcaa45;
+  --astral: #0f7f9e;
+  --astral-2: #6a4bdc;
+  --healthy-1: #12855c;
+  --healthy-2: #0f7f9e;
+  --income: #17693a;
+  --danger: #b02318;
+  --danger-soft: #fbe5dc;
+  --warning: #b96400;
+  --glow: rgba(192, 143, 51, 0.3);
+  --nebula: radial-gradient(70% 45% at 88% 0, rgba(255, 214, 130, 0.5), transparent),
+    radial-gradient(60% 40% at 0 100%, rgba(111, 163, 139, 0.16), transparent);
+  --sky-1: #f8dfab;
+  --sky-2: #fbe9c4;
+  --sky-3: #fff6e0;
+  --orb-1: #fff3c9;
+  --orb-2: #f3b13f;
+  --scene-star: #b57d22;
+  --peak-1: #ecca95;
+  --peak-2: #cfa264;
+  --peak-3: #a87440;
+  --isle: #6fa38b;
+  --cloud: #fffdf6;
+  --shadow-1: 0 1px 2px rgba(92, 66, 18, 0.06);
+  --shadow-2: 0 4px 12px rgba(92, 66, 18, 0.12);
+  --shadow-3: 0 8px 24px rgba(92, 66, 18, 0.2);
   color-scheme: light;
 }
 
 /* Dark is a designed variant, not an inversion. */
 :root[data-theme='dark'] {
-  --bg: #141412;
-  --surface: #1c1c19;
-  --surface-2: #262622;
-  --border: #33332e;
-  --border-strong: #7d7b6f;
-  --text: #ecebe6;
-  --text-dim: #a5a397;
-  --accent: #5cc0cf;
-  --accent-soft: #16323a;
-  --on-accent: #06262c;
-  --income: #4ade80;
-  --income-soft: #14301f;
-  --danger: #f87171;
-  --danger-soft: #35191b;
-  --warning: #fbbf24;
-  --shadow-1: none;
+  --bg: #0f131e;
+  --surface: #181e2e;
+  --surface-2: #232b40;
+  --border: #2f3954;
+  --border-strong: #7884a8; /* control outlines: 3:1 on surface and bg */
+  --text: #f0ebdd;
+  --text-dim: #abb3cb;
+  --accent: #e6c27a;
+  --accent-soft: #332d22;
+  --on-accent: #241a06;
+  --gold: #d9b05c;
+  --gold-1: #f8e3a8;
+  --gold-2: #d9a748;
+  --astral: #4cc9f0;
+  --astral-2: #8f79ff;
+  --healthy-1: #35d6a4;
+  --healthy-2: #4cc9f0;
+  --income: #5ee0a0;
+  --danger: #ff8089;
+  --danger-soft: #3a1b27;
+  --warning: #ffb02e;
+  --glow: rgba(230, 194, 122, 0.28);
+  --nebula: radial-gradient(70% 45% at 88% 0, rgba(123, 97, 255, 0.2), transparent),
+    radial-gradient(60% 40% at 0 100%, rgba(76, 201, 240, 0.1), transparent);
+  --sky-1: #11173a;
+  --sky-2: #2b2a6e;
+  --sky-3: #6a55ae;
+  --orb-1: #fff6da;
+  --orb-2: #e2c17c;
+  --scene-star: #f8e9bf;
+  --peak-1: #333475;
+  --peak-2: #232754;
+  --peak-3: #262c61;
+  --isle: #4591a3;
+  --cloud: #4d4f9a;
+  --shadow-1: 0 1px 0 rgba(255, 255, 255, 0.03) inset;
   --shadow-2: 0 4px 12px rgba(0, 0, 0, 0.4);
   --shadow-3: 0 8px 24px rgba(0, 0, 0, 0.5);
   color-scheme: dark;
@@ -93,22 +164,42 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
-    --bg: #141412;
-    --surface: #1c1c19;
-    --surface-2: #262622;
-    --border: #33332e;
-    --border-strong: #7d7b6f;
-    --text: #ecebe6;
-    --text-dim: #a5a397;
-    --accent: #5cc0cf;
-    --accent-soft: #16323a;
-    --on-accent: #06262c;
-    --income: #4ade80;
-    --income-soft: #14301f;
-    --danger: #f87171;
-    --danger-soft: #35191b;
-    --warning: #fbbf24;
-    --shadow-1: none;
+    --bg: #0f131e;
+    --surface: #181e2e;
+    --surface-2: #232b40;
+    --border: #2f3954;
+    --border-strong: #7884a8; /* control outlines: 3:1 on surface and bg */
+    --text: #f0ebdd;
+    --text-dim: #abb3cb;
+    --accent: #e6c27a;
+    --accent-soft: #332d22;
+    --on-accent: #241a06;
+    --gold: #d9b05c;
+    --gold-1: #f8e3a8;
+    --gold-2: #d9a748;
+    --astral: #4cc9f0;
+    --astral-2: #8f79ff;
+    --healthy-1: #35d6a4;
+    --healthy-2: #4cc9f0;
+    --income: #5ee0a0;
+    --danger: #ff8089;
+    --danger-soft: #3a1b27;
+    --warning: #ffb02e;
+    --glow: rgba(230, 194, 122, 0.28);
+    --nebula: radial-gradient(70% 45% at 88% 0, rgba(123, 97, 255, 0.2), transparent),
+      radial-gradient(60% 40% at 0 100%, rgba(76, 201, 240, 0.1), transparent);
+    --sky-1: #11173a;
+    --sky-2: #2b2a6e;
+    --sky-3: #6a55ae;
+    --orb-1: #fff6da;
+    --orb-2: #e2c17c;
+    --scene-star: #f8e9bf;
+    --peak-1: #333475;
+    --peak-2: #232754;
+    --peak-3: #262c61;
+    --isle: #4591a3;
+    --cloud: #4d4f9a;
+    --shadow-1: 0 1px 0 rgba(255, 255, 255, 0.03) inset;
     --shadow-2: 0 4px 12px rgba(0, 0, 0, 0.4);
     --shadow-3: 0 8px 24px rgba(0, 0, 0, 0.5);
     color-scheme: dark;
@@ -137,8 +228,40 @@ body {
   flex-direction: column;
 }
 
+/* The sky behind everything: a wash of colour and a few constellations. */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: var(--nebula), url('../assets/stars.svg');
+  pointer-events: none;
+}
+
+/* Fainter where there is text to read over it. */
+body:has(.app-header, .onboarding)::before {
+  opacity: 0.55;
+}
+
 h1, h2, h3 {
   line-height: 1.25;
+}
+
+h1, h2 {
+  font-family: var(--font-title);
+  letter-spacing: 0.01em;
+}
+
+/* Corner filigree, drawn over a card's edge. */
+.balance-hero::after,
+.empty-state::after,
+.lock-screen:not(.onboarding) form::after {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border: 28px solid transparent;
+  border-image: url('../assets/frame.svg') 28;
+  pointer-events: none;
 }
 
 button {
@@ -153,7 +276,8 @@ button {
   font-weight: 500;
   touch-action: manipulation;
   transition: background var(--dur-fast) var(--ease-out),
-    transform var(--dur-fast) var(--ease-out),
+    transform var(--dur-base) var(--spring),
+    box-shadow var(--dur-base) var(--ease-out),
     opacity var(--dur-fast) var(--ease-out);
 }
 
@@ -185,6 +309,14 @@ textarea {
   background: var(--surface);
   color: var(--text);
   width: 100%;
+  transition: border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+
+input:focus-visible,
+select:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 5px var(--glow);
 }
 
 input[type='checkbox'],
@@ -211,7 +343,7 @@ label {
   left: var(--sp-3);
   top: var(--sp-3);
   padding: var(--sp-2) var(--sp-3);
-  background: var(--accent);
+  background: var(--gold-fill);
   color: var(--on-accent);
   border-radius: var(--r-sm);
 }
@@ -221,9 +353,23 @@ label {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* A screen settles into place as it opens. */
+.app-main > div > section,
+.app-main .panel-form {
+  animation: arrive var(--dur-slow) var(--ease-out);
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
   }
 }
 
@@ -231,19 +377,66 @@ label {
    Buttons
    ============================================================ */
 
-.btn-primary {
-  background: var(--accent);
+.btn-primary,
+.lock-screen button[type='submit'] {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--r-full);
+  background: var(--gold-fill);
   color: var(--on-accent);
-  font-weight: 600;
+  font-weight: 700;
+  padding-inline: var(--sp-5);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45), 0 2px 8px var(--glow);
 }
 
-.btn-primary:hover:not(:disabled) {
-  filter: brightness(1.08);
+.btn-primary:hover:not(:disabled),
+.lock-screen button[type='submit']:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.6), 0 4px 18px var(--glow);
+}
+
+/* Light crosses a gold button once as it appears, and again under a pointer. */
+.btn-primary::after,
+.lock-screen button[type='submit']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.75) 50%, transparent 65%);
+  transform: translateX(-110%);
+  animation: sheen 900ms 300ms var(--ease-out);
+  pointer-events: none;
+}
+
+.btn-primary:hover:not(:disabled)::after,
+.lock-screen button[type='submit']:hover:not(:disabled)::after {
+  animation: sheen-again 900ms var(--ease-out);
+}
+
+@keyframes sheen {
+  to {
+    transform: translateX(110%);
+  }
+}
+
+@keyframes sheen-again {
+  to {
+    transform: translateX(110%);
+  }
+}
+
+button.secondary,
+button.danger,
+.file-button {
+  border-radius: var(--r-full);
 }
 
 button.secondary {
   background: var(--surface-2);
   color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+button.secondary:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 1px var(--gold), 0 0 12px var(--glow);
 }
 
 button.danger {
@@ -292,10 +485,37 @@ button.danger {
   z-index: 20;
 }
 
+/* A gold thread along the header's edge. */
+.app-header::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--gold), transparent);
+}
+
 .app-header h1 {
   margin: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
   font-size: var(--fs-heading);
-  font-weight: 600;
+  font-weight: 700;
+}
+
+.app-header h1::before,
+.section-title::before {
+  content: '';
+  flex: none;
+  width: 14px;
+  height: 14px;
+  background: var(--gold);
+  clip-path: var(--star);
+}
+
+.app-header h1::before {
+  width: 20px;
+  height: 20px;
 }
 
 .app-main {
@@ -339,7 +559,29 @@ button.danger {
 
 .tab-bar button.active {
   color: var(--accent);
-  font-weight: 600;
+  font-weight: 700;
+  background: linear-gradient(0deg, transparent, var(--glow));
+}
+
+.tab-bar button {
+  position: relative;
+}
+
+.tab-bar button.active::before {
+  content: '';
+  position: absolute;
+  top: -7px;
+  width: 14px;
+  height: 14px;
+  background: var(--gold);
+  clip-path: var(--star);
+  animation: pop var(--dur-slow) var(--spring);
+}
+
+@keyframes pop {
+  from {
+    transform: scale(0) rotate(-90deg);
+  }
 }
 
 .tab-bar button:active:not(:disabled) {
@@ -367,6 +609,10 @@ button.danger {
   background: var(--surface-2);
 }
 
+.sync-badge .link-word {
+  display: none;
+}
+
 .sync-badge.problem {
   color: var(--danger);
 }
@@ -392,34 +638,91 @@ button.danger {
 }
 
 .toast {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
   max-width: 420px;
   padding: var(--sp-3) var(--sp-4);
   border-radius: var(--r-md);
-  background: var(--text);
-  color: var(--bg);
+  border: 1px solid var(--gold);
+  background: var(--surface);
+  color: var(--text);
   font-size: var(--fs-label);
-  font-weight: 500;
-  box-shadow: var(--shadow-3);
+  font-weight: 600;
+  box-shadow: var(--shadow-3), 0 0 18px var(--glow);
+  animation: arrive var(--dur-slow) var(--spring);
 }
 
-/* Floating quick-add */
+.toast::before {
+  content: '';
+  flex: none;
+  width: 14px;
+  height: 14px;
+  background: var(--gold);
+  clip-path: var(--star);
+}
+
+/* A burst of stars for good news; see lib/motion.ts */
+.sparkles {
+  position: fixed;
+  left: 50%;
+  top: 36%;
+  z-index: 60;
+  pointer-events: none;
+}
+
+.sparkles i {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  margin: -9px;
+  background: var(--gold-fill);
+  clip-path: var(--star);
+  animation: spark 850ms var(--ease-out) both;
+}
+
+.sparkles i:nth-child(3n) {
+  background: var(--astral);
+}
+
+@keyframes spark {
+  from {
+    transform: scale(0);
+  }
+  35% {
+    transform: translate(calc(var(--x) * 0.6), calc(var(--y) * 0.6)) scale(1.2) rotate(40deg);
+  }
+  to {
+    transform: translate(var(--x), var(--y)) scale(0) rotate(120deg);
+  }
+}
+
+/* Floating quick-add: a gold gem */
 .fab {
   position: fixed;
-  right: var(--sp-4);
-  bottom: calc(56px + var(--sp-4) + env(safe-area-inset-bottom));
-  width: 56px;
-  height: 56px;
-  min-height: 56px;
+  right: calc(var(--sp-4) + 8px);
+  bottom: calc(56px + var(--sp-4) + 8px + env(safe-area-inset-bottom));
+  width: 48px;
+  height: 48px;
+  min-height: 48px;
   padding: 0;
-  border-radius: var(--r-full);
-  background: var(--accent);
+  border-radius: 12px;
+  transform: rotate(45deg);
+  background: linear-gradient(135deg, var(--gold-1), var(--gold-2));
   color: var(--on-accent);
-  box-shadow: var(--shadow-3);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.55), var(--shadow-3), 0 0 20px var(--glow);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   z-index: 25;
+}
+
+.fab svg {
+  transform: rotate(-45deg);
+}
+
+.fab:active:not(:disabled) {
+  transform: rotate(45deg) scale(0.92);
 }
 
 /* Room to scroll the last row clear of the quick-add button. */
@@ -440,15 +743,27 @@ button.danger {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--sp-3);
+  gap: var(--sp-2) var(--sp-3);
   flex-wrap: wrap;
   margin-bottom: var(--sp-4);
 }
 
 .screen-head h2 {
   margin: 0;
-  font-size: var(--fs-title);
+  font-size: 1.625rem;
   font-weight: 600;
+}
+
+/* The treasury's own name for a screen, above the plain one. Not read out twice. */
+.screen-head::before {
+  content: attr(data-kicker);
+  content: attr(data-kicker) / '';
+  flex-basis: 100%;
+  margin-bottom: calc(var(--sp-2) * -1);
+  color: var(--accent);
+  font-size: var(--fs-caption);
+  font-weight: 700;
+  letter-spacing: 0.08em;
 }
 
 .app-main:focus {
@@ -473,11 +788,22 @@ button.danger {
 
 .section-title {
   margin: var(--sp-5) 0 var(--sp-3);
-  font-size: var(--fs-label);
-  color: var(--text-dim);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-family: var(--font-title);
+  font-size: var(--fs-heading);
+  color: var(--text);
+  font-weight: 700;
+}
+
+/* Fades out to the right, or stops at the button beside it. */
+.section-title::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, var(--gold), transparent);
+  opacity: 0.6;
 }
 
 /* Date heading above each day's transactions */
@@ -494,30 +820,41 @@ button.danger {
 
 /* Empty state */
 .empty-state {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
   gap: var(--sp-3);
-  padding: var(--sp-6) var(--sp-4);
+  padding: var(--sp-6) var(--sp-5);
   background: var(--surface);
-  border: 1px solid var(--border);
   border-radius: var(--r-lg);
+  box-shadow: var(--shadow-2);
 }
 
 .empty-state .empty-icon {
-  width: 56px;
-  height: 56px;
+  position: absolute;
+  right: -4px;
+  bottom: 0;
+  width: 36px;
+  height: 36px;
   border-radius: var(--r-full);
-  background: var(--accent-soft);
+  border: 1px solid var(--gold);
+  background: var(--surface);
   color: var(--accent);
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
 
+.empty-state .empty-art {
+  position: relative;
+  line-height: 0;
+}
+
 .empty-state h3 {
   margin: 0;
+  font-family: var(--font-title);
   font-size: var(--fs-heading);
   font-weight: 600;
 }
@@ -552,6 +889,17 @@ button.danger {
   border-radius: var(--r-lg);
   padding: var(--sp-3) var(--sp-4);
   box-shadow: var(--shadow-1);
+  transition: border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-base) var(--ease-out);
+}
+
+@media (hover: hover) {
+  .card-list > .tap-row:hover,
+  .card-list > .cat-group:hover,
+  .more-list button:hover {
+    border-color: var(--gold);
+    box-shadow: 0 0 16px var(--glow);
+  }
 }
 
 .row-lead {
@@ -700,17 +1048,45 @@ button.danger {
   color: var(--text-dim);
 }
 
-/* Coloured leading avatar */
+/* A sigil: the icon on a diamond in its own colour */
 .row-avatar {
+  --sigil: var(--accent);
+  position: relative;
+  isolation: isolate;
   width: 40px;
   height: 40px;
   flex: 0 0 40px;
-  border-radius: var(--r-full);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--sigil);
+}
+
+/* Colours are the user's choice, so lean the icon towards the text for contrast. */
+@supports (color: color-mix(in srgb, red, blue)) {
+  .row-avatar {
+    color: color-mix(in srgb, var(--sigil) 70%, var(--text));
+  }
+}
+
+.row-avatar::before,
+.row-avatar::after {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  z-index: -1;
+  border-radius: 6px;
+  transform: rotate(45deg);
+}
+
+.row-avatar::before {
+  background: var(--sigil);
+  opacity: 0.16;
+}
+
+.row-avatar::after {
+  border: 1px solid var(--sigil);
+  opacity: 0.65;
 }
 
 .row-main {
@@ -746,7 +1122,7 @@ button.danger {
 }
 
 .amount {
-  font-weight: 600;
+  font-weight: 700;
   white-space: nowrap;
 }
 
@@ -779,60 +1155,129 @@ button.danger {
    ============================================================ */
 
 .balance-hero {
+  position: relative;
+  overflow: hidden;
   background: var(--surface);
-  border: 1px solid var(--border);
   border-radius: var(--r-lg);
-  padding: var(--sp-5) var(--sp-4);
-  box-shadow: var(--shadow-1);
+  padding: var(--sp-5);
+  box-shadow: var(--shadow-2);
   display: flex;
   flex-direction: column;
-  gap: var(--sp-2);
+  gap: var(--sp-1);
   margin-bottom: var(--sp-4);
 }
 
+.balance-hero .scene {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: clamp(528px, 100%, 640px);
+  height: auto;
+}
+
+/* Keeps the balance readable over the picture. */
+.balance-hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg, var(--surface) calc(100% - 184px), transparent calc(100% - 128px)),
+    linear-gradient(90deg, var(--sky-1) 35%, transparent 80%);
+  z-index: 1;
+}
+
+/* On a phone the moon makes way for the figure, and the isle floats below it. */
+@media (max-width: 559px) {
+  .balance-hero {
+    padding: var(--sp-5) var(--sp-4) var(--sp-4);
+  }
+
+  .balance-hero .orb {
+    transform: translate(82px, -32px);
+  }
+
+  .balance-hero .isle {
+    transform: translate(76px, 10px);
+  }
+}
+
+.balance-hero > :not(.scene) {
+  position: relative;
+  z-index: 1;
+}
+
+.balance-hero::after {
+  z-index: 2;
+}
+
 .balance-hero .hero-label {
-  color: var(--text-dim);
+  color: var(--text);
   font-size: var(--fs-label);
   font-weight: 500;
 }
 
 .balance-hero .hero-amount {
-  font-size: var(--fs-display);
-  font-weight: 700;
+  min-height: 86px; /* room for the picture */
+  font-size: clamp(1.625rem, 8.6vw, var(--fs-display));
+  text-shadow: 0 0 10px var(--sky-1);
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
   line-height: 1.15;
 }
 
+/* Stat tiles: two across and the net below on phones, three across from there up */
 .hero-pills {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: var(--sp-2);
-  flex-wrap: wrap;
-  margin-top: var(--sp-2);
 }
 
 .hero-pill {
-  display: inline-flex;
+  display: grid;
+  grid-template-columns: auto 1fr;
   align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-3);
-  border-radius: var(--r-full);
+  gap: 0 var(--sp-2);
+  padding: var(--sp-2) 10px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  border-top: 2px solid var(--astral);
+  background: var(--surface);
   font-size: var(--fs-label);
-  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 
-.hero-pill {
-  background: var(--surface-2);
+.hero-pill .amount {
+  grid-column: 1 / -1;
+  font-size: clamp(var(--fs-label), 4.2vw, var(--fs-heading));
+}
+
+.hero-pill:last-child {
+  grid-column: 1 / -1;
 }
 
 .hero-pill.income {
-  background: var(--income-soft);
-  color: var(--income);
+  border-top-color: var(--income);
 }
 
 .hero-pill.expense {
-  background: var(--danger-soft);
+  border-top-color: var(--danger);
+}
+
+.hero-pill.income svg {
+  color: var(--income);
+}
+
+.hero-pill.expense svg {
   color: var(--danger);
+}
+
+@media (min-width: 560px) {
+  .hero-pills {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .hero-pill:last-child {
+    grid-column: auto;
+  }
 }
 
 .hero-others {
@@ -903,6 +1348,7 @@ button.danger {
   min-width: 72px;
   text-align: center;
   font-size: var(--fs-label);
+  font-family: var(--font-title);
 }
 
 /* Budget rows */
@@ -927,19 +1373,30 @@ button.danger {
   min-width: 0;
 }
 
+/* Ten segments, filled as the month's money goes */
 .budget-track {
-  height: 8px;
-  border-radius: var(--r-full);
+  height: 10px;
   background: var(--surface-2);
   overflow: hidden;
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent 0 10%);
+  mask: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent 0 10%);
 }
 
 /* transform (not width) so the bar animates on the compositor */
 .budget-fill {
   height: 100%;
-  border-radius: var(--r-full);
+  width: 100%;
+  background: linear-gradient(90deg, var(--healthy-1), var(--healthy-2));
   transform-origin: left center;
-  transition: transform var(--dur-slow) var(--ease-out);
+  transition: transform 500ms var(--ease-out);
+}
+
+.budget-fill.near {
+  background: var(--warning);
+}
+
+.budget-fill.over {
+  background: var(--danger);
 }
 
 /* A category and its budget, side by side; an error goes underneath */
@@ -1007,11 +1464,19 @@ button.danger {
 }
 
 .panel-form h2,
-.import-step h2,
-.settings h2 {
+.import-step h2 {
   margin: 0;
   font-size: var(--fs-title);
   font-weight: 600;
+}
+
+/* The figure being logged leads the form. */
+#tx-amount {
+  min-height: 60px;
+  text-align: center;
+  font-size: 1.75rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
 }
 
 .helper-text {
@@ -1082,7 +1547,7 @@ button.danger {
 .kind-toggle label:has(input:checked) {
   background: var(--accent-soft);
   color: var(--accent);
-  box-shadow: inset 0 0 0 1.5px var(--accent);
+  box-shadow: inset 0 0 0 1.5px var(--gold), 0 0 12px var(--glow);
 }
 
 .form-actions {
@@ -1135,10 +1600,12 @@ button.danger {
 
 .color-dot {
   display: inline-block;
-  width: 10px;
-  height: 10px;
-  border-radius: var(--r-full);
-  flex: 0 0 10px;
+  width: 9px;
+  height: 9px;
+  margin: 0 1px;
+  border-radius: 2px;
+  transform: rotate(45deg);
+  flex: 0 0 9px;
 }
 
 .swatch-row {
@@ -1210,7 +1677,74 @@ button.danger {
 .category-chips button[aria-pressed='true'] {
   background: var(--accent-soft);
   color: var(--accent);
-  border-color: var(--accent);
+  border-color: var(--gold);
+  box-shadow: 0 0 12px var(--glow);
+}
+
+/* Each theme shown as a small piece of its own sky */
+.theme-picker {
+  border: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  gap: var(--sp-2);
+}
+
+.theme-picker legend {
+  padding: 0 0 var(--sp-2);
+  color: var(--text-dim);
+  font-size: var(--fs-label);
+  font-weight: 500;
+}
+
+.theme-picker label {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.theme-picker input {
+  position: absolute;
+  opacity: 0;
+}
+
+.theme-picker label:has(input:checked) {
+  border-color: var(--gold);
+  background: var(--accent-soft);
+  box-shadow: 0 0 12px var(--glow);
+}
+
+.theme-picker label:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.theme-swatch {
+  height: 48px;
+  border-radius: var(--r-sm);
+  --night: radial-gradient(circle at 76% 38%, #fff1c9 0 9px, transparent 10px),
+    linear-gradient(160deg, #11173a, #2b2a6e 60%, #6a55ae);
+  --day: radial-gradient(circle at 76% 38%, #f3b13f 0 9px, transparent 10px),
+    linear-gradient(160deg, #f8dfab, #fbe9c4 60%, #fff6e0);
+}
+
+.theme-swatch.dark {
+  background: var(--night);
+}
+
+.theme-swatch.light {
+  background: var(--day);
+}
+
+.theme-swatch.system {
+  background: var(--night) left / 50% 100% no-repeat, var(--day) right / 50% 100% no-repeat;
 }
 
 /* Icon choices in the category form */
@@ -1255,6 +1789,8 @@ input[type='color'] {
    ============================================================ */
 
 .lock-screen {
+  position: relative;
+  isolation: isolate;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -1265,20 +1801,64 @@ input[type='color'] {
   text-align: center;
 }
 
-.lock-mark {
-  width: 64px;
-  height: 64px;
-  border-radius: var(--r-full);
-  background: var(--accent-soft);
-  color: var(--accent);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+
+/* The view from the vault, along the bottom of the screen */
+.lock-screen > .scene {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: -1;
+  width: 100%;
+  height: 42vh;
+  -webkit-mask: linear-gradient(transparent, #000 45%);
+  mask: linear-gradient(transparent, #000 45%);
+}
+
+.owl {
+  flex: none;
+}
+
+.owl-shadow {
+  fill: #000;
+  opacity: 0.22;
+}
+
+.owl .owl-lids,
+.owl.asleep .owl-eyes {
+  display: none;
+}
+
+.owl.asleep .owl-lids {
+  display: inline;
+}
+
+.owl-eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: blink 5s infinite;
+}
+
+@keyframes blink {
+  0%, 94%, 100% {
+    transform: none;
+  }
+  97% {
+    transform: scaleY(0.08);
+  }
+}
+
+.twinkle path:nth-child(odd) {
+  animation: twinkle 3.5s ease-in-out infinite alternate;
+}
+
+@keyframes twinkle {
+  to {
+    opacity: 0.35;
+  }
 }
 
 .lock-screen h1 {
   margin: 0;
-  font-size: var(--fs-title);
+  font-size: 1.625rem;
   font-weight: 700;
 }
 
@@ -1290,14 +1870,23 @@ input[type='color'] {
   text-align: left;
 }
 
-.lock-screen button[type='submit'] {
-  background: var(--accent);
-  color: var(--on-accent);
-  font-weight: 600;
+.lock-screen:not(.onboarding) form {
+  position: relative;
+  width: min(380px, 100%);
+  padding: var(--sp-5);
+  background: var(--surface);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-3);
+}
+
+/* Above the frame, which reaches over the form's edges. */
+.lock-screen:not(.onboarding) form > * {
+  position: relative;
+  z-index: 1;
 }
 
 .lock-warning {
-  color: var(--text-dim);
+  color: var(--text);
   font-size: var(--fs-label);
   max-width: 34ch;
   margin: 0;
@@ -1348,6 +1937,37 @@ input[type='color'] {
   box-shadow: var(--shadow-1);
 }
 
+/* The donut sits inside a dial, with the total at its centre. */
+.pie {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+
+.pie > * {
+  grid-area: 1 / 1;
+}
+
+.pie::before {
+  content: '';
+  grid-area: 1 / 1;
+  width: 214px;
+  height: 214px;
+  border-radius: var(--r-full);
+  border: 1px solid var(--gold);
+  outline: 4px dotted var(--border);
+  outline-offset: 3px;
+}
+
+.pie-total {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 108px;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+
 .chart-loading {
   min-height: 252px;
 }
@@ -1395,6 +2015,93 @@ input[type='color'] {
 }
 
 /* ============================================================
+   Trophies
+   ============================================================ */
+
+.trophies {
+  margin-top: var(--sp-5);
+}
+
+.trophies summary {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: var(--tap);
+  cursor: pointer;
+  list-style: none;
+}
+
+.trophies summary::-webkit-details-marker {
+  display: none;
+}
+
+.trophies summary .section-title {
+  flex: 1;
+  margin: 0;
+}
+
+.trophies summary svg {
+  color: var(--text-dim);
+  transition: transform var(--dur-base) var(--ease-out);
+}
+
+.trophies[open] summary svg {
+  transform: rotate(180deg);
+}
+
+.trophies ul {
+  list-style: none;
+  margin: var(--sp-2) 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
+  gap: var(--sp-2);
+}
+
+.trophy {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: var(--sp-4) var(--sp-3);
+  text-align: center;
+  font-size: var(--fs-label);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+}
+
+.trophy .row-avatar {
+  --sigil: var(--text-dim);
+  width: 56px;
+  height: 56px;
+  flex-basis: 56px;
+}
+
+.trophy .pill {
+  margin-top: auto;
+}
+
+.trophy.earned {
+  border-color: var(--gold);
+  box-shadow: 0 0 16px var(--glow);
+}
+
+.trophy.earned .row-avatar {
+  color: var(--on-accent);
+}
+
+.trophy.earned .row-avatar::before {
+  background: var(--gold-fill);
+  opacity: 1;
+}
+
+.trophy.earned .pill {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* ============================================================
    Daily tracker
    ============================================================ */
 
@@ -1402,7 +2109,11 @@ input[type='color'] {
   display: inline-flex;
   flex: none;
   background: var(--surface-2);
-  border-radius: var(--r-md);
+  border-radius: var(--r-full);
+}
+
+.segmented button {
+  border-radius: var(--r-full);
 }
 
 .segmented button {
@@ -1415,17 +2126,19 @@ input[type='color'] {
 .segmented button[aria-pressed='true'] {
   background: var(--accent-soft);
   color: var(--accent);
-  box-shadow: inset 0 0 0 1.5px var(--accent);
+  box-shadow: inset 0 0 0 1.5px var(--gold);
 }
 
 .tracker-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: var(--sp-3);
   margin: var(--sp-5) 0 var(--sp-3);
 }
 
 .tracker-head .section-title {
+  flex: 1;
   margin: 0;
 }
 
@@ -1486,7 +2199,7 @@ input[type='color'] {
 }
 
 .day-col[aria-pressed='true'] {
-  background: var(--surface-2);
+  background: linear-gradient(0deg, var(--glow), transparent);
 }
 
 .day-col:active:not(:disabled) {
@@ -1507,7 +2220,7 @@ input[type='color'] {
   width: 56%;
   flex: none;
   border-radius: 3px 3px 0 0;
-  background: var(--accent);
+  background: linear-gradient(0deg, var(--astral-2), var(--astral));
 }
 
 .month .day-bar {
@@ -1536,11 +2249,6 @@ input[type='color'] {
   padding: 0 2px;
   background: var(--surface);
   border-radius: var(--r-sm);
-}
-
-.day-col[aria-pressed='true'] .day-value,
-.day-col:hover .day-value {
-  background: var(--surface-2);
 }
 
 .day-name {
@@ -1781,7 +2489,16 @@ input[type='color'] {
   }
 
   .tab-bar button.active {
-    background: var(--accent-soft);
+    background: linear-gradient(90deg, var(--glow), transparent);
+  }
+
+  .tab-bar button.active::before {
+    top: calc(50% - 7px);
+    left: -3px;
+  }
+
+  .sync-badge .link-word {
+    display: inline;
   }
 
   /* Line the title and lock button up with the centred content below. */
@@ -1817,7 +2534,7 @@ input[type='color'] {
   }
 
   .sticky-actions {
-    bottom: 0;
+    bottom: var(--sp-4);
   }
 
   .day-bars {
@@ -1902,19 +2619,32 @@ input[type='color'] {
 /* A long list: keep the buttons in reach, above the tab bar. */
 .sticky-actions {
   position: sticky;
-  bottom: calc(56px + env(safe-area-inset-bottom));
-  background: var(--bg);
-  padding: var(--sp-3) 0;
+  bottom: calc(56px + var(--sp-2) + env(safe-area-inset-bottom));
+  z-index: 5;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-2);
+  padding: var(--sp-2) var(--sp-3);
 }
 
 .onboarding .sticky-actions {
-  bottom: 0;
+  bottom: var(--sp-2);
+}
+
+/* The confirmation sits above those buttons, not on them. */
+.app-main:has(.sticky-actions) ~ .toast-region {
+  margin-bottom: 68px;
 }
 
 /* Three buttons still fit on one line. */
 @media (max-width: 360px) {
+  .sticky-actions {
+    padding-inline: var(--sp-2);
+  }
+
   .sticky-actions button {
-    padding-inline: var(--sp-3);
+    padding-inline: 10px;
   }
 }
 

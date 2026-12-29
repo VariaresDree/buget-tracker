@@ -9,13 +9,15 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      // The default list leaves fonts out, and they must be there offline too.
+      workbox: { globPatterns: ['**/*.{js,css,html,woff2}'] },
       manifest: {
         name: 'Budget Tracker',
         short_name: 'Budget',
         description: 'Offline-first personal budget tracker',
         display: 'standalone',
-        background_color: '#141412',
-        theme_color: '#1c1c19',
+        background_color: '#0f131e',
+        theme_color: '#181e2e',
         icons: [
           { src: 'icons/icon.svg', sizes: 'any', type: 'image/svg+xml' },
           { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },

@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { useAppStore } from '../store/useAppStore';
 
 // Matches --surface in app.css (the header's colour) so the browser chrome blends into it.
-const THEME_COLORS = { light: '#fffefb', dark: '#1c1c19' } as const;
+const THEME_COLORS = { light: '#fffdf5', dark: '#181e2e' } as const;
 
 function applyResolved(resolved: 'light' | 'dark', forced: boolean) {
   const root = document.documentElement;

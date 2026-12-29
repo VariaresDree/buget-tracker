@@ -34,8 +34,9 @@ describe('SettingsScreen', () => {
     await renderApp();
     await openSettingsTab(user);
 
-    const theme = screen.getByLabelText('Theme');
-    await user.selectOptions(theme, within(theme).getByRole('option', { name: 'Light' }));
+    const theme = screen.getByRole('group', { name: 'Theme' });
+    expect(within(theme).getByRole('radio', { name: /match this device/i })).toBeChecked();
+    await user.click(within(theme).getByRole('radio', { name: /golden treasury/i }));
     await waitFor(() => expect(useAppStore.getState().settings.theme).toBe('light'));
     expect(document.documentElement.getAttribute('data-theme')).toBe('light');
   });

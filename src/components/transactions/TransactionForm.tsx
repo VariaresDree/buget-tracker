@@ -14,6 +14,7 @@ import { todayISO } from '../../lib/dates';
 import { frequentCategories } from '../../lib/frequentCategories';
 import { frequentTransfers } from '../../lib/frequentTransfers';
 import { parseAmountInput } from '../../lib/money';
+import { sparkle } from '../../lib/motion';
 import CategoryAvatar from '../categories/CategoryAvatar';
 import CategoryOptions from '../categories/CategoryOptions';
 import FormHeader from '../common/FormHeader';
@@ -185,6 +186,7 @@ export default function TransactionForm({ accounts, tx, onDone, onDelete }: Prop
       if (!tx || !(await updateTransaction(tx.id, fields))) await addTransaction(fields);
     }
     showToast(`${isTransfer ? 'Transfer' : 'Transaction'} ${tx ? 'updated' : 'saved'}`);
+    if (kind === 'income' && !tx) sparkle();
     return true;
   }
 

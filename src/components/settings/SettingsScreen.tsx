@@ -20,6 +20,12 @@ import SyncSection from './SyncSection';
 import FieldError, { useFieldError } from '../common/FieldError';
 import PassphraseInput from '../common/PassphraseInput';
 
+const THEMES: [Settings['theme'], string][] = [
+  ['system', 'Match this device'],
+  ['dark', 'Astral Vault (dark)'],
+  ['light', 'Liyue Golden Treasury (light)'],
+];
+
 /** Read a File as text; prefers Blob.text, falls back to FileReader (jsdom). */
 function readText(file: File): Promise<string> {
   if (typeof file.text === 'function') return file.text();
@@ -145,20 +151,27 @@ export default function SettingsScreen() {
 
   return (
     <section className="settings">
-      <h2>Settings</h2>
+      <div className="screen-head" data-kicker="Vault Keeping">
+        <h2>Settings</h2>
+      </div>
 
       <div className="settings-card">
         <h3 className="section-title">Appearance</h3>
-        <label htmlFor="set-theme">Theme</label>
-        <select
-          id="set-theme"
-          value={settings.theme}
-          onChange={(e) => void saveSettings({ theme: e.target.value as Settings['theme'] })}
-        >
-          <option value="system">System</option>
-          <option value="light">Light</option>
-          <option value="dark">Dark</option>
-        </select>
+        <fieldset className="theme-picker">
+          <legend>Theme</legend>
+          {THEMES.map(([theme, name]) => (
+            <label key={theme}>
+              <input
+                type="radio"
+                name="theme"
+                checked={settings.theme === theme}
+                onChange={() => void saveSettings({ theme })}
+              />
+              <span className={`theme-swatch ${theme}`} aria-hidden="true" />
+              {name}
+            </label>
+          ))}
+        </fieldset>
       </div>
 
       <div className="settings-card">

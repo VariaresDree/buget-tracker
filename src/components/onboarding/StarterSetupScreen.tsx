@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useAppStore } from '../../store/useAppStore';
 import { downloadBackup } from '../../lib/backupFile';
+import VaultOwl from '../common/VaultOwl';
 import CategoryListPicker from './CategoryListPicker';
 import StarterPicker from './StarterPicker';
 
@@ -26,6 +27,7 @@ export default function StarterSetupScreen() {
   return (
     <div className="lock-screen onboarding">
       <header className="onboarding-head">
+        <VaultOwl size={96} />
         <h1>Welcome to Budget Tracker</h1>
         <p className="muted">
           Everything stays on this device, encrypted with your passphrase. Add a

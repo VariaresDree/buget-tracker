@@ -95,6 +95,8 @@ interface AppState {
   toast: string | null;
   /** What went wrong with the last action; stays up until dismissed or retried. */
   error: string | null;
+  /** What an open form holds that leaving would drop, e.g. 'budgets'; null = nothing. */
+  unsaved: string | null;
   /** Saved data could not be read; clearing this tries again. */
   loadFailed: boolean;
   /** Transactions left out of `transactions` because they don't decrypt. */
@@ -177,6 +179,7 @@ export const useAppStore = create<AppState>()((set) => ({
   syncReplacedEdits: false,
   toast: null,
   error: null,
+  unsaved: null,
   loadFailed: false,
   unreadable: 0,
 
@@ -271,6 +274,8 @@ export const useAppStore = create<AppState>()((set) => ({
   },
 
   lockNow() {
+    // Locking never waits for an answer, so say afterwards what it cost.
+    const { unsaved } = useAppStore.getState();
     // Wipe every decrypted cache along with the key.
     set({
       sessionKey: null,
@@ -282,7 +287,8 @@ export const useAppStore = create<AppState>()((set) => ({
       dailyBudget: null,
       syncReplacedEdits: false,
       toast: null,
-      error: null,
+      error: unsaved && `The app locked before your ${unsaved} were saved, so those changes are gone.`,
+      unsaved: null,
       loadFailed: false,
       unreadable: 0,
       quickAddOpen: false,
@@ -303,6 +309,7 @@ export const useAppStore = create<AppState>()((set) => ({
       set({ quickAddOpen: false });
       return;
     }
+    if (!mayLeave()) return;
     // One history entry per screen so the phone's back button walks back
     // through them. A tab tapped while a form is open replaces the form's entry.
     const state = { tab };
@@ -571,6 +578,16 @@ export function showError(err: unknown): void {
       ? 'That wasn’t saved: this device is out of storage. Free up some space, then try again.'
       : 'Something went wrong and that didn’t finish. Please try again.',
   });
+}
+
+/** Before leaving a form: asks first if that would drop something. */
+export function mayLeave(): boolean {
+  const { unsaved } = useAppStore.getState();
+  if (unsaved && !window.confirm(`Your ${unsaved} aren’t saved yet. Leave without saving?`)) {
+    return false;
+  }
+  useAppStore.setState({ unsaved: null });
+  return true;
 }
 
 /** For a failed read of saved data. One cut short by locking is not a failure. */

@@ -1,4 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
+import VaultOwl from './VaultOwl';
 
 interface Props {
   icon: LucideIcon;
@@ -23,8 +24,11 @@ export default function EmptyState({
 }: Props) {
   return (
     <div className="empty-state">
-      <span className="empty-icon" aria-hidden="true">
-        <Icon size={26} strokeWidth={1.75} />
+      <span className="empty-art" aria-hidden="true">
+        <VaultOwl />
+        <span className="empty-icon">
+          <Icon size={18} strokeWidth={1.75} />
+        </span>
       </span>
       <h3>{title}</h3>
       {hint && <p>{hint}</p>}

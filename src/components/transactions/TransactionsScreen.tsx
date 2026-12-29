@@ -161,7 +161,7 @@ export default function TransactionsScreen() {
 
   return (
     <section>
-      <div className="screen-head">
+      <div className="screen-head" data-kicker="Chronicle Ledger">
         <h2>Transactions</h2>
         <div className="screen-actions">
           <button

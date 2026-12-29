@@ -1,3 +1,4 @@
+import { useCountUp } from '../../hooks/useCountUp';
 import { formatMoney } from '../../lib/money';
 
 interface Props {
@@ -6,8 +7,9 @@ interface Props {
   symbol: string;
 }
 
-/** Money that may not be known yet: a placeholder, never a wrong figure. */
+/** Money that may not be known yet: a placeholder until it is. A change counts up or down. */
 export default function Amount({ value, symbol }: Props) {
-  if (value !== null) return formatMoney(value, symbol);
+  const shown = useCountUp(value);
+  if (shown !== null) return formatMoney(shown, symbol);
   return <span className="amount-loading" role="img" aria-label="Loading" />;
 }

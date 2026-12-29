@@ -26,10 +26,11 @@ function useKeepScroll(open: boolean): void {
 /**
  * Make the phone's back button/gesture close an open form instead of leaving
  * the app. While `open`, one history entry stands for the form: Back pops it
- * and calls `onClose`; closing from the UI (Cancel/Save) pops it for us. The
- * screen under the form keeps its scroll position.
+ * and calls `onClose`; closing from the UI (Cancel/Save) pops it for us. An
+ * `onClose` that returns false kept the form open. The screen under the form
+ * keeps its scroll position.
  */
-export function useBackClose(open: boolean, onClose: () => void): void {
+export function useBackClose(open: boolean, onClose: () => void | boolean): void {
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   // Whether our entry is on the stack. A ref (not effect-local) so StrictMode's
@@ -46,13 +47,14 @@ export function useBackClose(open: boolean, onClose: () => void): void {
       }
       return;
     }
-    if (!owned.current) {
+    const own = () => {
       owned.current = true;
       history.pushState({ ...(history.state as object | null), overlay: true }, '');
-    }
+    };
+    if (!owned.current) own();
     const onPop = () => {
       owned.current = false;
-      onCloseRef.current();
+      if (onCloseRef.current() === false) own();
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
