@@ -22,6 +22,7 @@ import BudgetBar from './BudgetBar';
 import BudgetPlanner from './BudgetPlanner';
 import ComingUp from './ComingUp';
 import DailyTracker from './DailyTracker';
+import SavingsGoals from './SavingsGoals';
 import TrophyStrip from './TrophyStrip';
 
 // The chart library is over a third of the app's code. AppShell fetches it early.
@@ -167,6 +168,10 @@ export default function DashboardScreen() {
           month={month}
           symbol={symbol}
         />
+      )}
+
+      {balances && accountsLoaded && (
+        <SavingsGoals accounts={accounts} balances={balances} symbolOf={symbolOf} />
       )}
 
       {/* Side by side on wide screens, stacked on phones. */}

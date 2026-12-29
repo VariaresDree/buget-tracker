@@ -4,6 +4,7 @@ import type { AccountType } from '../../db/db';
 import { addAccount, updateAccount, type Account } from '../../db/repo';
 import { refreshAccounts } from '../../hooks/useAccounts';
 import { currencyOptions } from '../../lib/currency';
+import { todayISO } from '../../lib/dates';
 import { parseAmountInput } from '../../lib/money';
 import { ACCOUNT_TYPE_LABELS } from './accountTypes';
 import FormHeader from '../common/FormHeader';
@@ -24,6 +25,11 @@ export default function AccountForm({ account, onDone }: Props) {
   const [balanceInput, setBalanceInput] = useState(
     account ? (account.startingBalance / 100).toFixed(2) : '',
   );
+  const [goalInput, setGoalInput] = useState(
+    account?.goal == null ? '' : (account.goal / 100).toFixed(2),
+  );
+  const [goalBy, setGoalBy] = useState(account?.goalBy ?? '');
+  const canSave = type !== 'credit'; // what a card holds is owed, not saved
   const { error, fail, invalid } = useFieldError();
   const [busy, run] = useBusy();
 
@@ -44,9 +50,20 @@ export default function AccountForm({ account, onDone }: Props) {
       fail('account-balance', 'Enter a valid starting balance.');
       return;
     }
+    const goal = canSave && goalInput.trim() !== '' ? parseAmountInput(goalInput) : null;
+    if (canSave && goalInput.trim() !== '' && (goal === null || goal <= 0)) {
+      fail('account-goal', 'Enter an amount, or leave it empty for no goal.');
+      return;
+    }
+    // One that has passed since it was set doesn't get in the way of other changes.
+    if (goal !== null && goalBy !== '' && goalBy !== account?.goalBy && goalBy <= todayISO()) {
+      fail('account-goal-by', 'Choose a later date, or leave it empty.');
+      return;
+    }
     // The main one is stored as "main", so it follows a change in Settings.
     const fields = {
       name: trimmedName, type, startingBalance, currency: currency === main ? null : currency,
+      goal, goalBy: goal === null || goalBy === '' ? null : goalBy,
     };
     if (account) await updateAccount(account.id, fields);
     else await addAccount(fields);
@@ -101,6 +118,30 @@ export default function AccountForm({ account, onDone }: Props) {
         onChange={(e) => setBalanceInput(e.target.value)}
       />
       <FieldError error={error} field="account-balance" />
+      {canSave && (
+        <>
+          <label htmlFor="account-goal">Savings goal (optional)</label>
+          <input
+            id="account-goal" {...invalid('account-goal')}
+            inputMode="decimal"
+            placeholder="No goal"
+            value={goalInput}
+            onChange={(e) => setGoalInput(e.target.value)}
+          />
+          <FieldError error={error} field="account-goal" />
+          <p className="helper-text">
+            How much you want this account to hold. Home shows how close it is.
+          </p>
+          <label htmlFor="account-goal-by">Reach it by (optional)</label>
+          <input
+            id="account-goal-by" {...invalid('account-goal-by')}
+            type="date"
+            value={goalBy}
+            onChange={(e) => setGoalBy(e.target.value)}
+          />
+          <FieldError error={error} field="account-goal-by" />
+        </>
+      )}
       <div className="form-actions">
         <button type="button" className="secondary" onClick={onDone}>
           Cancel

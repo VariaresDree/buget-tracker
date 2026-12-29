@@ -94,6 +94,9 @@ export interface Account {
   /** ISO code; null = the main one, from Settings. */
   currency: string | null;
   startingBalance: number;
+  /** The balance being saved towards, in minor units; null = none. */
+  goal: number | null;
+  goalBy: string | null;
   archived: boolean;
   createdAt: number;
 }
@@ -118,6 +121,8 @@ export interface NewAccount {
   type: AccountType;
   startingBalance: number;
   currency?: string | null;
+  goal?: number | null;
+  goalBy?: string | null;
 }
 
 export async function addAccount(input: NewAccount): Promise<number> {
@@ -127,6 +132,8 @@ export async function addAccount(input: NewAccount): Promise<number> {
     type: input.type,
     currency: input.currency ?? null,
     startingBalanceEnc: await encryptField(key, String(input.startingBalance)),
+    goalEnc: input.goal == null ? null : await encryptField(key, String(input.goal)),
+    goalBy: input.goalBy ?? null,
     archived: false,
     createdAt: Date.now(),
   });
@@ -141,9 +148,16 @@ export async function updateAccount(
   if (patch.name !== undefined) changes.name = patch.name;
   if (patch.type !== undefined) changes.type = patch.type;
   if (patch.currency !== undefined) changes.currency = patch.currency;
+  if (patch.goalBy !== undefined) changes.goalBy = patch.goalBy;
+  const stored = await db.accounts.get(id);
   if (patch.startingBalance !== undefined) {
-    const stored = (await db.accounts.get(id))?.startingBalanceEnc;
-    changes.startingBalanceEnc = await sealAgain(key, stored, String(patch.startingBalance));
+    changes.startingBalanceEnc = await sealAgain(
+      key, stored?.startingBalanceEnc, String(patch.startingBalance),
+    );
+  }
+  if (patch.goal !== undefined) {
+    changes.goalEnc =
+      patch.goal === null ? null : await sealAgain(key, stored?.goalEnc, String(patch.goal));
   }
   await db.accounts.update(id, changes);
 }
@@ -178,6 +192,9 @@ export async function listAccounts(): Promise<Account[]> {
       type: row.type,
       currency: row.currency ?? null,
       startingBalance: Number(await decryptField(key, row.startingBalanceEnc)),
+      // Unreadable if the passphrase was changed by a version without goals.
+      goal: row.goalEnc ? await decryptField(key, row.goalEnc).then(Number, () => null) : null,
+      goalBy: row.goalBy ?? null,
       archived: row.archived,
       createdAt: row.createdAt,
     })),
@@ -753,7 +770,11 @@ export async function changePassphrase(
     db.transactions.toArray(),
     db.recurringRules.toArray(),
   ]);
-  for (const a of accounts) a.startingBalanceEnc = await reEncrypt(oldKey, newKey, a.startingBalanceEnc);
+  for (const a of accounts) {
+    a.startingBalanceEnc = await reEncrypt(oldKey, newKey, a.startingBalanceEnc);
+    // Unreadable (see listAccounts)? It already reads as "none", so make it that.
+    if (a.goalEnc) a.goalEnc = await reEncrypt(oldKey, newKey, a.goalEnc).catch(() => null);
+  }
   for (const c of categories) {
     if (c.monthlyCapEnc) c.monthlyCapEnc = await reEncrypt(oldKey, newKey, c.monthlyCapEnc);
   }

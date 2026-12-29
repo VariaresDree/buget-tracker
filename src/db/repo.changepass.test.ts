@@ -68,6 +68,26 @@ describe('changePassphrase', () => {
     expect((await listRecurringRules())[0]).toMatchObject({ amount: -150000, note: 'Rent' });
   });
 
+  test('keeps savings goals, and accounts without one', async () => {
+    await addAccount({ name: 'Trip', type: 'bank', startingBalance: 0, goal: 5000000, goalBy: '2027-06-30' });
+    await addAccount({ name: 'Cash', type: 'cash', startingBalance: 0 });
+    await changePassphrase(OLD, NEW);
+    const [trip, cash] = await listAccounts();
+    expect(trip).toMatchObject({ goal: 5000000, goalBy: '2027-06-30' });
+    expect(cash).toMatchObject({ goal: null, goalBy: null });
+  });
+
+  test('a goal it cannot read is no goal, and never keeps the accounts from loading', async () => {
+    // As left by changing the passphrase in a version that didn't know about goals.
+    await addAccount({ name: 'Trip', type: 'bank', startingBalance: 700, goal: 5000000 });
+    const { goalEnc } = (await db.accounts.toCollection().first())!;
+    await changePassphrase(OLD, NEW);
+    await db.accounts.toCollection().modify({ goalEnc });
+    expect(await listAccounts()).toMatchObject([{ name: 'Trip', startingBalance: 700, goal: null }]);
+    await changePassphrase(NEW, OLD);
+    expect(await listAccounts()).toMatchObject([{ startingBalance: 700 }]);
+  });
+
   test('leaves null category caps as null', async () => {
     await addCategory({ name: 'Misc', type: 'expense', monthlyCap: null, color: '#999999' });
     await changePassphrase(OLD, NEW);

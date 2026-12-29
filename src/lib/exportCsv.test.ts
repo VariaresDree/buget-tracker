@@ -4,8 +4,8 @@ import type { Account, Category, Transaction } from '../db/repo';
 import { transactionsCsv } from './exportCsv';
 
 const accounts: Account[] = [
-  { id: 1, name: 'Wallet', type: 'cash', currency: null, startingBalance: 0, archived: false, createdAt: 0 },
-  { id: 2, name: 'Wise', type: 'bank', currency: 'USD', startingBalance: 0, archived: false, createdAt: 0 },
+  { id: 1, name: 'Wallet', type: 'cash', currency: null, startingBalance: 0, goal: null, goalBy: null, archived: false, createdAt: 0 },
+  { id: 2, name: 'Wise', type: 'bank', currency: 'USD', startingBalance: 0, goal: null, goalBy: null, archived: false, createdAt: 0 },
 ];
 const categories: Category[] = [
   { id: 5, name: 'Food, Dining', type: 'expense', monthlyCap: null, color: '#fff', archived: false, parentId: null, icon: null },
