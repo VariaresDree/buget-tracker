@@ -2,6 +2,7 @@ import { lazy, Suspense, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Target } from 'lucide-react';
 import type { Category } from '../../db/repo';
 import { useAccounts } from '../../hooks/useAccounts';
+import { useBackClose } from '../../hooks/useBackClose';
 import { useCategories } from '../../hooks/useCategories';
 import { useSymbolOf } from '../../hooks/useSymbolOf';
 import { computeBalances } from '../../lib/balances';
@@ -17,6 +18,7 @@ import AccountChips from './AccountChips';
 import BackupNudge from './BackupNudge';
 import BalanceHero from './BalanceHero';
 import BudgetBar from './BudgetBar';
+import BudgetPlanner from './BudgetPlanner';
 import ComingUp from './ComingUp';
 import DailyTracker from './DailyTracker';
 
@@ -91,10 +93,25 @@ export default function DashboardScreen() {
     });
   }, [accounts, allTransactions, balances, main, month]);
   const slices = useMemo(() => pieData(categories, rolled), [categories, rolled]);
+  const hasBudgets = categories.some((c) => c.monthlyCap !== null);
+  const [planning, setPlanning] = useState(false);
+  const closePlanner = () => setPlanning(false);
+  useBackClose(planning, closePlanner);
 
   function barProps({ id, name, color }: Category) {
     const { spent, cap, remaining, over } = rowById.get(id)!;
     return { name, color, spent, cap, remaining, over, symbol };
+  }
+
+  if (planning && transactions) {
+    return (
+      <BudgetPlanner
+        categories={categories}
+        transactions={transactions}
+        symbol={symbol}
+        onDone={closePlanner}
+      />
+    );
   }
 
   return (
@@ -149,7 +166,14 @@ export default function DashboardScreen() {
       {/* Side by side on wide screens, stacked on phones. */}
       <div className="dashboard-charts">
         <div>
-          <h3 className="section-title">Budgets</h3>
+          <div className="tracker-head">
+            <h3 className="section-title">Budgets</h3>
+            {shown.length > 0 && (
+              <button type="button" className="text-btn" onClick={() => setPlanning(true)}>
+                {hasBudgets ? 'Edit budgets' : 'Set budgets'}
+              </button>
+            )}
+          </div>
           {!categoriesLoaded || transactions === null ? null : shown.length === 0 &&
             uncategorized === 0 ? (
             rowById.size === 0 ? (
