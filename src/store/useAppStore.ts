@@ -102,6 +102,9 @@ interface AppState {
   init: () => Promise<void>;
   setupPassphrase: (passphrase: string) => Promise<void>;
   unlock: (passphrase: string) => Promise<boolean>;
+  /** Lock as the user asks for it, sending unsynced edits on the way out. */
+  lock: () => void;
+  /** Wipe the key and everything decrypted. Also after replacing the whole vault. */
   lockNow: () => void;
   setAccounts: (accounts: Account[]) => void;
   setCategories: (categories: Category[]) => void;
@@ -260,6 +263,13 @@ export const useAppStore = create<AppState>()((set) => ({
     return true;
   },
 
+  lock() {
+    const { dataEpoch, lastSyncedEpoch, runSync, lockNow } = useAppStore.getState();
+    // It takes its own hold of the key first, and lets go once the upload is done.
+    if (dataEpoch !== lastSyncedEpoch) void runSync();
+    lockNow();
+  },
+
   lockNow() {
     // Wipe every decrypted cache along with the key.
     set({
@@ -351,8 +361,9 @@ export const useAppStore = create<AppState>()((set) => ({
   },
 
   async runSync() {
-    const { isSyncConfigured } = await import('../sync/client');
+    // Read before the first await: locking wipes the key right after calling this.
     const { syncEmail, sessionKey, dataEpoch, lastSyncedEpoch } = useAppStore.getState();
+    const { isSyncConfigured } = await import('../sync/client');
     if (!isSyncConfigured() || !syncEmail || !sessionKey) return;
     if (syncRunning) {
       syncAgain = true;

@@ -34,7 +34,7 @@ const FAB_TABS = ['dashboard', 'transactions', 'accounts'];
 export default function AppShell() {
   const lockStatus = useAppStore((s) => s.lockStatus);
   const init = useAppStore((s) => s.init);
-  const lockNow = useAppStore((s) => s.lockNow);
+  const lock = useAppStore((s) => s.lock);
   const activeTab = useAppStore((s) => s.activeTab);
   const setActiveTab = useAppStore((s) => s.setActiveTab);
   const accounts = useAccounts();
@@ -126,7 +126,7 @@ export default function AppShell() {
         <h1>Budget Tracker</h1>
         <div className="header-actions">
           <SyncBadge />
-          <button className="icon-btn" aria-label="Lock" onClick={lockNow}>
+          <button className="icon-btn" aria-label="Lock" onClick={lock}>
             <Lock size={20} aria-hidden="true" />
           </button>
         </div>

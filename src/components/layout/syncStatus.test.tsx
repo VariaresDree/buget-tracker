@@ -94,6 +94,18 @@ describe('automatic sync', () => {
     expect(runSync).toHaveBeenCalledTimes(2);
   });
 
+  test('leaving the app sends what is waiting at once, and nothing if nothing is', async () => {
+    render(<Loader />);
+    const visibility = vi.spyOn(document, 'visibilityState', 'get');
+    visibility.mockReturnValue('hidden');
+    fireEvent(document, new Event('visibilitychange'));
+    expect(runSync).not.toHaveBeenCalled();
+
+    act(() => useAppStore.setState({ dataEpoch: 1 })); // an entry was just saved
+    fireEvent(document, new Event('visibilitychange'));
+    expect(runSync).toHaveBeenCalledOnce();
+  });
+
   test('back online, a sign-in that had run out is renewed first', async () => {
     useAppStore.setState({ syncEmail: null });
     render(<Loader />);

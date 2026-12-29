@@ -462,3 +462,48 @@ describe('an old device, after the synced copy was deleted and another device ma
     expect((await onServer()).tables.accounts.map((a) => a.name).sort()).toEqual(['Edited later', 'Old']);
   });
 });
+
+describe('locking right after saving', () => {
+  test('still uploads the entry, and leaves nothing decrypted behind', async () => {
+    await addAccount({ name: 'First', type: 'cash', startingBalance: 0 });
+    await store().runSync();
+    const key = store().sessionKey!;
+    await addAccount({ name: 'Just saved', type: 'cash', startingBalance: 0 });
+    useAppStore.setState({ accounts: await listAccounts() });
+
+    store().lock();
+    expect(store().lockStatus).toBe('locked');
+    expect(store().sessionKey).toBeNull();
+    await vi.waitFor(() => expect(remote?.version).toBe(2));
+    expect(await decryptVault(key, remote!.ciphertext)).toContain('Just saved');
+    await vi.waitFor(() => expect(store().syncStatus).toBe('idle'));
+    expect(store().accounts).toBeNull();
+    expect(store().transactions).toBeNull();
+    expect(await db.meta.get('dirty')).toBeUndefined();
+  });
+
+  test('while another device has uploaded too, still merges without unlocking', async () => {
+    await addAccount({ name: 'Shared', type: 'cash', startingBalance: 0 });
+    await store().runSync();
+    const key = store().sessionKey!;
+    await otherDevice((v) => v.tables.accounts.push({ ...v.tables.accounts[0], id: newId(), name: 'Other' }));
+    await addAccount({ name: 'Mine', type: 'cash', startingBalance: 0 });
+    store().lock();
+    await vi.waitFor(() => expect(remote?.version).toBe(3));
+    await vi.waitFor(() => expect(store().syncStatus).toBe('idle'));
+    const merged = JSON.parse(await decryptVault(key, remote!.ciphertext)) as VaultData;
+    expect(merged.tables.accounts.map((a) => a.name).sort()).toEqual(['Mine', 'Other', 'Shared']);
+    expect(store().accounts).toBeNull();
+    expect(store().sessionKey).toBeNull();
+  });
+
+  test('sends nothing when nothing is waiting, or without sync', async () => {
+    await addAccount({ name: 'First', type: 'cash', startingBalance: 0 });
+    await store().runSync();
+    const before = remote;
+    store().lock();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(remote).toBe(before);
+    expect(store().lockStatus).toBe('locked');
+  });
+});

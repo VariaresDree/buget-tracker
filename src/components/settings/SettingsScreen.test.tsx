@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { db } from '../../db/db';
@@ -36,7 +36,7 @@ describe('SettingsScreen', () => {
 
     const theme = screen.getByLabelText('Theme');
     await user.selectOptions(theme, within(theme).getByRole('option', { name: 'Light' }));
-    expect(useAppStore.getState().settings.theme).toBe('light');
+    await waitFor(() => expect(useAppStore.getState().settings.theme).toBe('light'));
     expect(document.documentElement.getAttribute('data-theme')).toBe('light');
   });
 

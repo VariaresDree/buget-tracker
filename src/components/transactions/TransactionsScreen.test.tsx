@@ -243,7 +243,7 @@ describe('TransactionsScreen', () => {
     await user.selectOptions(select, String(groceries));
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
-    expect((await listTransactions())[0].categoryId).toBe(groceries);
+    await waitFor(async () => expect((await listTransactions())[0]?.categoryId).toBe(groceries));
     await user.type(await screen.findByRole('searchbox', { name: 'Search' }), 'food');
     expect(await screen.findByText('Groceries', { selector: 'strong' })).toBeInTheDocument();
   });
