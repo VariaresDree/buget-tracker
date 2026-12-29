@@ -38,7 +38,10 @@ export default function SyncBadge() {
       onClick={() => setActiveTab('settings')}
     >
       <Icon size={16} aria-hidden="true" />
-      {label}
+      <span>
+        <span className="link-word">Treasury Link: </span>
+        {label}
+      </span>
     </button>
   );
 }

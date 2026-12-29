@@ -11,6 +11,8 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@fontsource-variable/cinzel": "^6.0.0",
+    "@fontsource-variable/manrope": "^6.0.0",
     "@supabase/supabase-js": "^2.110.7",
     "dexie": "^4.0.11",
     "lucide-react": "^1.25.0",

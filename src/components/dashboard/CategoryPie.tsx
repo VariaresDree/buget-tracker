@@ -45,13 +45,19 @@ export default function CategoryPie({ slices, symbol, width, height = 220 }: Pro
 
   return (
     <div className="chart-box">
-      {width ? (
-        chart
-      ) : (
-        <ResponsiveContainer width="100%" height={height}>
-          {chart}
-        </ResponsiveContainer>
-      )}
+      <div className="pie">
+        {width ? (
+          chart
+        ) : (
+          <ResponsiveContainer width="100%" height={height}>
+            {chart}
+          </ResponsiveContainer>
+        )}
+        <span className="pie-total">
+          <span className="muted">Spent</span>
+          <strong>{formatMoney(total, symbol)}</strong>
+        </span>
+      </div>
       <ul className="chart-legend" aria-label="Category spend legend">
         {slices.map((slice) => (
           <li key={slice.name}>

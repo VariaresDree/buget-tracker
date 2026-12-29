@@ -59,7 +59,7 @@ export default function CategoriesScreen() {
 
   return (
     <section>
-      <div className="screen-head">
+      <div className="screen-head" data-kicker="Expenditure Paths">
         <h2>Categories</h2>
         {categories.length > 0 && (
           <div className="screen-actions">

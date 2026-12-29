@@ -43,12 +43,8 @@ export default function BudgetBar({
           >
             {/* scaleX keeps the animation on the compositor (no layout) */}
             <div
-              className="budget-fill"
-              style={{
-                width: '100%',
-                transform: `scaleX(${pct / 100})`,
-                background: over ? 'var(--danger)' : near ? 'var(--warning)' : color,
-              }}
+              className={`budget-fill ${over ? 'over' : near ? 'near' : ''}`}
+              style={{ transform: `scaleX(${pct / 100})` }}
             />
           </div>
           <span className={over ? 'form-error' : 'muted'}>

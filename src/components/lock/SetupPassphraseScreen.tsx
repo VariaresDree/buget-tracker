@@ -4,6 +4,8 @@ import { useAppStore } from '../../store/useAppStore';
 import RestoreFromSyncForm from './RestoreFromSyncForm';
 import FieldError, { useFieldError } from '../common/FieldError';
 import PassphraseInput from '../common/PassphraseInput';
+import TreasuryScene from '../common/TreasuryScene';
+import VaultOwl from '../common/VaultOwl';
 
 export default function SetupPassphraseScreen() {
   const setupPassphrase = useAppStore((s) => s.setupPassphrase);
@@ -36,6 +38,8 @@ export default function SetupPassphraseScreen() {
 
   return (
     <div className="lock-screen">
+      <TreasuryScene />
+      <VaultOwl />
       <h1>Set up your passphrase</h1>
       <p className="lock-warning">
         Your financial data is encrypted with this passphrase. It is never

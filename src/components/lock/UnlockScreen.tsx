@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react';
-import { Lock } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import FieldError, { useFieldError } from '../common/FieldError';
 import PassphraseInput from '../common/PassphraseInput';
+import TreasuryScene from '../common/TreasuryScene';
+import VaultOwl from '../common/VaultOwl';
 
 export default function UnlockScreen() {
   const unlock = useAppStore((s) => s.unlock);
@@ -26,9 +27,9 @@ export default function UnlockScreen() {
 
   return (
     <div className="lock-screen">
-      <span className="lock-mark" aria-hidden="true">
-        <Lock size={28} strokeWidth={1.75} />
-      </span>
+      <TreasuryScene />
+      {/* The keeper wakes up when someone starts typing. */}
+      <VaultOwl size={128} asleep={passphrase === '' && !busy} />
       <h1>Unlock</h1>
       <form onSubmit={onSubmit}>
         <label htmlFor="unlock-passphrase">Passphrase</label>

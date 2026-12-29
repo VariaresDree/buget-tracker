@@ -1,6 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="96" fill="#141412"/>
-  <rect x="96" y="152" width="320" height="224" rx="36" fill="none" stroke="#5cc0cf" stroke-width="28"/>
-  <path d="M320 240h96v48h-96a24 24 0 0 1 0-48z" fill="#5cc0cf"/>
-  <path d="M148 152l160-56 28 56" fill="none" stroke="#5cc0cf" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2=".5" y2="1"><stop offset="0" stop-color="#10163a"/><stop offset=".6" stop-color="#2b2a6e"/><stop offset="1" stop-color="#6a55ae"/></linearGradient>
+    <radialGradient id="coin" cx=".36" cy=".3" r=".85"><stop offset="0" stop-color="#fff6da"/><stop offset=".55" stop-color="#ecc364"/><stop offset="1" stop-color="#b9812a"/></radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="96" fill="url(#sky)"/>
+  <g fill="none" stroke="#e6c27a">
+    <circle cx="256" cy="256" r="166" stroke-width="5" opacity=".8"/>
+    <ellipse cx="256" cy="256" rx="186" ry="62" stroke-width="7" transform="rotate(-28 256 256)"/>
+  </g>
+  <circle cx="256" cy="256" r="116" fill="url(#coin)"/>
+  <circle cx="256" cy="256" r="94" fill="none" stroke="#a8742a" stroke-width="6" opacity=".7"/>
+  <path d="M256 178c6 54 24 72 78 78-54 6-72 24-78 78-6-54-24-72-78-78 54-6 72-24 78-78Z" fill="#7b4f12"/>
+  <circle cx="420" cy="169" r="14" fill="#fff1c4"/>
 </svg>

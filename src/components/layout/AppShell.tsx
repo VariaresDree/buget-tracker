@@ -7,7 +7,13 @@ import { useBackClose } from '../../hooks/useBackClose';
 import { useTheme } from '../../hooks/useTheme';
 import { useTransactionLoader } from '../../hooks/useTransactions';
 import { isSyncConfigured } from '../../sync/client';
-import { reportLoadFailure, showError, useAppStore, type TabId } from '../../store/useAppStore';
+import {
+  mayLeave,
+  reportLoadFailure,
+  showError,
+  useAppStore,
+  type TabId,
+} from '../../store/useAppStore';
 import AccountsScreen from '../accounts/AccountsScreen';
 import CategoriesScreen from '../categories/CategoriesScreen';
 import ErrorBoundary from '../common/ErrorBoundary';
@@ -126,7 +132,13 @@ export default function AppShell() {
         <h1>Budget Tracker</h1>
         <div className="header-actions">
           <SyncBadge />
-          <button className="icon-btn" aria-label="Lock" onClick={lock}>
+          <button
+            className="icon-btn"
+            aria-label="Lock"
+            onClick={() => {
+              if (mayLeave()) lock();
+            }}
+          >
             <Lock size={20} aria-hidden="true" />
           </button>
         </div>

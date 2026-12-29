@@ -14,7 +14,7 @@ export default function MoreScreen() {
 
   return (
     <section>
-      <div className="screen-head">
+      <div className="screen-head" data-kicker="Vault Annex">
         <h2>More</h2>
       </div>
       <ul className="more-list">

@@ -1,6 +1,7 @@
 import { ArrowDownLeft, ArrowUpRight, Scale } from 'lucide-react';
 import { formatMoney } from '../../lib/money';
 import Amount from '../common/Amount';
+import TreasuryScene from '../common/TreasuryScene';
 
 interface Props {
   /** null = still loading. */
@@ -16,6 +17,7 @@ interface Props {
 export default function BalanceHero({ totalBalance, income, expense, symbol, others }: Props) {
   return (
     <section className="balance-hero" aria-label="Total balance">
+      <TreasuryScene />
       <span className="hero-label">Total balance</span>
       <span className="hero-amount"><Amount value={totalBalance} symbol={symbol} /></span>
       <div className="hero-pills">

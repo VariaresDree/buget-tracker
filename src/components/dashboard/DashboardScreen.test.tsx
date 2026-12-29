@@ -155,7 +155,7 @@ describe('DashboardScreen', () => {
     await user.click(screen.getByRole('button', { name: 'Previous month' }));
 
     expect(await within(spentCard).findByText('₱1,200.00')).toBeInTheDocument();
-    expect(screen.getByText(formatMonth(lastMonth))).toBeInTheDocument();
+    expect(screen.getByText(formatMonth(lastMonth), { selector: '.month-label' })).toBeInTheDocument();
     expect(screen.queryByText('₱300.00')).not.toBeInTheDocument();
   });
 

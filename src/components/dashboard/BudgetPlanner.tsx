@@ -1,11 +1,11 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { updateCategory, type Category, type Transaction } from '../../db/repo';
 import { useBusy } from '../../hooks/useBusy';
 import { refreshCategories } from '../../hooks/useCategories';
 import { budgetPlan } from '../../lib/budgetPlan';
 import { todayISO } from '../../lib/dates';
 import { formatMoney, parseAmountInput } from '../../lib/money';
-import { showToast } from '../../store/useAppStore';
+import { showToast, useAppStore } from '../../store/useAppStore';
 import CategoryAvatar from '../categories/CategoryAvatar';
 import FieldError, { useFieldError } from '../common/FieldError';
 import FormHeader from '../common/FormHeader';
@@ -31,6 +31,20 @@ export default function BudgetPlanner({ categories, transactions, symbol, onDone
 
   const inAll = rows.reduce((sum, r) => sum + (parseAmountInput(inputs.get(r.category.id)!) ?? 0), 0);
   const canSuggest = rows.some((r) => r.suggested !== null);
+
+  const changed = rows.some(
+    ({ category }) => inputs.get(category.id)!.trim() !== inputOf(category.monthlyCap),
+  );
+  useEffect(() => {
+    if (!changed) return;
+    useAppStore.setState({ unsaved: 'budgets' });
+    const onUnload = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', onUnload);
+    return () => {
+      useAppStore.setState({ unsaved: null });
+      window.removeEventListener('beforeunload', onUnload);
+    };
+  }, [changed]);
 
   function onSuggest() {
     const filled = new Map(inputs);
@@ -60,6 +74,7 @@ export default function BudgetPlanner({ categories, transactions, symbol, onDone
       if (cap !== category.monthlyCap) await updateCategory(category.id, { monthlyCap: cap });
     }
     await refreshCategories();
+    useAppStore.setState({ unsaved: null });
     showToast('Budgets saved');
     onDone();
   }

@@ -81,7 +81,7 @@ export default function RecurringScreen() {
 
   return (
     <section>
-      <div className="screen-head">
+      <div className="screen-head" data-kicker="Scheduled Tributes">
         <h2>Recurring</h2>
         {rules !== null && rules.length > 0 && (
           <button

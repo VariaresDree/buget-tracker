@@ -35,11 +35,25 @@ const PAIRS: [string, string, number][] = [
   ['text-dim', 'surface-2', 4.5],
   ['accent', 'surface', 4.5],
   ['accent', 'accent-soft', 4.5],
-  ['on-accent', 'accent', 4.5],
+  // Gold buttons run from one of these to the other.
+  ['on-accent', 'gold-1', 4.5],
+  ['on-accent', 'gold-2', 4.5],
+  // The balance, over the picture.
+  ['text', 'sky-1', 4.5],
   ['income', 'surface', 4.5],
-  ['income', 'income-soft', 4.5],
   ['danger', 'surface', 4.5],
   ['danger', 'danger-soft', 4.5],
+  ['text', 'danger-soft', 4.5],
+  ['text', 'accent-soft', 4.5],
+  ['text', 'surface-2', 4.5],
+  // Budget gauges, against the empty part of their track.
+  ['healthy-1', 'surface-2', 3],
+  ['healthy-2', 'surface-2', 3],
+  ['warning', 'surface-2', 3],
+  ['danger', 'surface-2', 3],
+  // Chart bars.
+  ['astral', 'surface', 3],
+  ['astral-2', 'surface', 3],
   ['warning', 'surface', 3],
   ['border-strong', 'surface', 3],
   ['border-strong', 'bg', 3],
