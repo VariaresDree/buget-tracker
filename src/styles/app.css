@@ -504,7 +504,8 @@ button.danger {
 }
 
 .app-header h1::before,
-.section-title::before {
+.section-title::before,
+.goal-reached::before {
   content: '';
   flex: none;
   width: 14px;
@@ -1359,11 +1360,17 @@ button.danger {
   gap: var(--sp-2);
 }
 
+/* Where a name and its amounts don't fit side by side, the amounts go below, whole. */
 .budget-row-top {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: baseline;
-  gap: var(--sp-3);
+  gap: 0 var(--sp-3);
+}
+
+.budget-row-top > span {
+  white-space: nowrap;
 }
 
 .budget-row-top strong {
@@ -1397,6 +1404,20 @@ button.danger {
 
 .budget-fill.over {
   background: var(--danger);
+}
+
+/* Savings fill up in gold; there is no "too much". */
+.budget-fill.goal {
+  background: var(--accent);
+}
+
+.goal-reached {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  color: var(--accent);
+  font-size: var(--fs-label);
+  font-weight: 700;
 }
 
 /* A category and its budget, side by side; an error goes underneath */

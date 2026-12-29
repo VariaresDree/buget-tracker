@@ -28,6 +28,9 @@ export interface AccountRow extends SyncedRow {
   type: AccountType;
   currency?: string | null; // ISO code; absent or null = the main one
   startingBalanceEnc: Envelope;
+  // Both absent on rows written before accounts could have a savings goal.
+  goalEnc?: Envelope | null;
+  goalBy?: string | null; // local YYYY-MM-DD
   archived: boolean;
   createdAt: number;
 }

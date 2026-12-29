@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useMemo } from 'react';
 import { CalendarCheck, ChevronDown, Flame, PiggyBank, ShieldCheck } from 'lucide-react';
 import type { Category, Transaction } from '../../db/repo';
+import { useCelebrate } from '../../hooks/useCelebrate';
 import { todayISO } from '../../lib/dates';
-import { sparkle } from '../../lib/motion';
 import { trophies, type Trophy } from '../../lib/trophies';
-import { showToast } from '../../store/useAppStore';
 
 const ICONS: Record<Trophy['id'], typeof Flame> = {
   week: Flame,
@@ -27,15 +26,7 @@ export default function TrophyStrip({ history, spending, categories }: Props) {
   );
   const earned = list.filter((t) => t.earned);
 
-  // Only what is earned while Home is open is news; the rest was earned before.
-  const known = useRef<Trophy[]>(earned);
-  useEffect(() => {
-    const fresh = earned.find((t) => !known.current.some((k) => k.id === t.id));
-    known.current = earned;
-    if (!fresh) return;
-    showToast(`Trophy earned: ${fresh.name}`);
-    sparkle();
-  });
+  useCelebrate(earned.map((t) => `Trophy earned: ${t.name}`));
 
   return (
     <details className="trophies">

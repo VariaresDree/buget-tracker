@@ -56,6 +56,21 @@ describe('accounts', () => {
     expect(account).toMatchObject({ name: 'Cash Wallet', startingBalance: 999 });
   });
 
+  test('a savings goal is stored encrypted, and saving it unchanged leaves it alone', async () => {
+    const id = await addAccount({
+      name: 'Trip', type: 'bank', startingBalance: 0, goal: 5000000, goalBy: '2027-06-30',
+    });
+    const raw = await db.accounts.get(id);
+    expect(JSON.stringify(raw)).not.toContain('5000000');
+    expect(await listAccounts()).toMatchObject([{ goal: 5000000, goalBy: '2027-06-30' }]);
+
+    // A new envelope would look like an edit to the other device.
+    await updateAccount(id, { name: 'Trip 2', goal: 5000000 });
+    expect((await db.accounts.get(id))!.goalEnc).toEqual(raw!.goalEnc);
+    await updateAccount(id, { goal: null, goalBy: null });
+    expect(await listAccounts()).toMatchObject([{ goal: null, goalBy: null }]);
+  });
+
   test('deleteAccount cascades its transactions and transfer counterpart legs', async () => {
     const a1 = await addAccount({ name: 'A1', type: 'cash', startingBalance: 0 });
     const a2 = await addAccount({ name: 'A2', type: 'bank', startingBalance: 0 });
