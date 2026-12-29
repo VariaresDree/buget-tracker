@@ -10,7 +10,7 @@ const ITEMS: { id: TabId; label: string; icon: typeof Repeat; hint: string }[] =
 /** Secondary navigation — keeps every screen reachable within the 5-tab limit. */
 export default function MoreScreen() {
   const setActiveTab = useAppStore((s) => s.setActiveTab);
-  const lockNow = useAppStore((s) => s.lockNow);
+  const lock = useAppStore((s) => s.lock);
 
   return (
     <section>
@@ -34,7 +34,7 @@ export default function MoreScreen() {
           </li>
         ))}
         <li>
-          <button aria-label="Lock now" onClick={lockNow}>
+          <button aria-label="Lock now" onClick={lock}>
             <span className="row-avatar" aria-hidden="true">
               <Lock size={20} strokeWidth={1.75} />
             </span>

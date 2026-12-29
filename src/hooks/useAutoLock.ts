@@ -15,7 +15,7 @@ export function useAutoLock() {
     const arm = () => {
       window.clearTimeout(timer);
       timer = window.setTimeout(
-        () => useAppStore.getState().lockNow(),
+        () => useAppStore.getState().lock(),
         autoLockMinutes * 60_000,
       );
     };
