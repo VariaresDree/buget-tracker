@@ -942,6 +942,26 @@ button.danger {
   transition: transform var(--dur-slow) var(--ease-out);
 }
 
+/* A category and its budget, side by side; an error goes underneath */
+.card-list .plan-row {
+  flex-wrap: wrap;
+  padding: var(--sp-2) var(--sp-3);
+}
+
+.plan-row .row-main {
+  flex: 1;
+}
+
+.plan-row input {
+  width: 120px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-row .form-error {
+  flex-basis: 100%;
+}
+
 /* Specific categories inside a general budget row */
 .budget-sub {
   list-style: none;
@@ -1067,6 +1087,7 @@ button.danger {
 
 .form-actions {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
   gap: var(--sp-2);
   margin-top: var(--sp-2);
