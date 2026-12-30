@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { db } from '../../db/db';
 import { addAccount, deleteAccount, exportBackup, listAccounts } from '../../db/repo';
 import { useAppStore } from '../../store/useAppStore';
-import { openTab, renderApp, resetApp, unlockVault } from '../../test/helpers';
+import { keepDayCopy, listCopies } from '../../lib/dayCopies';
+import { openTab, PASSPHRASE, renderApp, resetApp, unlockVault } from '../../test/helpers';
 
 beforeEach(resetApp);
 
@@ -132,5 +133,46 @@ describe('SettingsScreen', () => {
     expect((await listAccounts()).map((a) => a.name)).toEqual(['Before Sync']);
     // The current server version survives, so the next sync won't pull over the restore.
     expect((await db.meta.get('sync'))?.value).toEqual({ version: 7 });
+  });
+
+  test('goes back to an earlier copy after asking, and can be talked out of it', async () => {
+    await unlockVault();
+    await addAccount({ name: 'Wallet', type: 'cash', startingBalance: 0 });
+    await keepDayCopy();
+    await deleteAccount((await listAccounts())[0].id);
+    const user = userEvent.setup();
+    await renderApp();
+    await openSettingsTab(user);
+    await user.click(await screen.findByText('Earlier copies (1)'));
+    const goBack = within(screen.getByRole('list', { name: 'Earlier copies' })).getByRole('button', {
+      name: /go back to today/i,
+    });
+
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await user.click(goBack);
+    expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/undone.*copy of how things are now/is));
+    expect(await listAccounts()).toHaveLength(0);
+
+    confirm.mockReturnValue(true);
+    await user.click(goBack);
+    await waitFor(() => expect(useAppStore.getState().lockStatus).toBe('locked'));
+    expect(await db.accounts.count()).toBe(1);
+  });
+
+  test('changing the passphrase removes copies the old one could still open', async () => {
+    await unlockVault();
+    await addAccount({ name: 'Wallet', type: 'cash', startingBalance: 0 });
+    await keepDayCopy();
+    const user = userEvent.setup();
+    await renderApp();
+    await openSettingsTab(user);
+    await user.click(screen.getByRole('button', { name: 'Change passphrase' }));
+    await user.type(screen.getByLabelText('Current passphrase'), PASSPHRASE);
+    await user.type(screen.getByLabelText('New passphrase'), 'a brand new passphrase');
+    await user.type(screen.getByLabelText('Confirm new passphrase'), 'a brand new passphrase');
+    await user.click(screen.getByRole('button', { name: 'Update passphrase' }));
+    expect(await screen.findByText('Passphrase changed.')).toBeInTheDocument();
+    expect(await listCopies()).toEqual([]);
+    expect(screen.queryByText(/earlier copies/i)).not.toBeInTheDocument();
   });
 });
