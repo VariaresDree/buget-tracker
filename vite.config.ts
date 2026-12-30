@@ -2,7 +2,11 @@ import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
+// Set by Vercel and by GitHub Actions; empty in a build made by hand.
+const commit = process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.GITHUB_SHA ?? '';
+
 export default defineConfig({
+  define: { __APP_VERSION__: JSON.stringify(commit.slice(0, 7)) },
   // Served from a GitHub Pages project subpath (github.io/buget-tracker/).
   base: '/buget-tracker/',
   plugins: [

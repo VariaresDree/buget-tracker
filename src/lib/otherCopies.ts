@@ -13,3 +13,8 @@ export async function freeStorage(): Promise<void> {
   const registration = await navigator.serviceWorker?.getRegistration();
   registration?.active?.postMessage({ type: 'free-storage' });
 }
+
+/** Start the app afresh, in its newest version. Kept here so tests can watch it. */
+export function reloadApp(): void {
+  location.reload();
+}
