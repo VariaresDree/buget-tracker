@@ -6,6 +6,7 @@ import { useAutoSync } from '../../hooks/useAutoSync';
 import { useBackClose } from '../../hooks/useBackClose';
 import { useTheme } from '../../hooks/useTheme';
 import { useTransactionLoader } from '../../hooks/useTransactions';
+import { freeStorage } from '../../lib/otherCopies';
 import { isSyncConfigured } from '../../sync/client';
 import {
   mayLeave,
@@ -29,6 +30,7 @@ import TransactionForm from '../transactions/TransactionForm';
 import TransactionsScreen from '../transactions/TransactionsScreen';
 import ErrorNotice from './ErrorNotice';
 import MoreScreen from './MoreScreen';
+import StartScreen from './StartScreen';
 import SyncBadge from './SyncBadge';
 import SyncNotice from './SyncNotice';
 import TabBar from './TabBar';
@@ -36,6 +38,9 @@ import Toast from './Toast';
 
 /** Quick-add is only offered where a transaction is the obvious next action. */
 const FAB_TABS = ['dashboard', 'transactions', 'accounts'];
+
+/** Reading what is saved normally takes a fraction of this. */
+const STALLED_MS = 2000;
 
 export default function AppShell() {
   const lockStatus = useAppStore((s) => s.lockStatus);
@@ -54,6 +59,18 @@ export default function AppShell() {
   useEffect(() => {
     if (lockStatus === 'loading' && !loadFailed) init().catch(reportLoadFailure);
   }, [lockStatus, init, loadFailed]);
+
+  // A read that doesn't come back means another copy of the app is in the way.
+  const reading = useAppStore(
+    (s) =>
+      !s.loadFailed &&
+      (s.lockStatus === 'loading' || (s.lockStatus === 'unlocked' && s.transactions === null)),
+  );
+  useEffect(() => {
+    if (!reading) return;
+    const timer = window.setInterval(() => void freeStorage(), STALLED_MS);
+    return () => window.clearInterval(timer);
+  }, [reading]);
 
   // Fetch the code kept out of the first load as soon as the lock screen is up.
   // Waiting until it's needed is risky: an app update deletes the old files.
@@ -108,6 +125,7 @@ export default function AppShell() {
     return (
       <>
         <ErrorNotice />
+        {lockStatus === 'loading' && !loadFailed && <StartScreen />}
         {lockStatus === 'uninitialized' && <SetupPassphraseScreen />}
         {lockStatus === 'locked' && <UnlockScreen />}
         {lockStatus === 'unlocked' && <StarterSetupScreen />}
