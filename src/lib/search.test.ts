@@ -22,6 +22,15 @@ test('matches the amount as typed, without the sign', () => {
   expect(match('999')).toBe(false);
 });
 
+test('matches an amount written the way the app shows it', () => {
+  const big = { amount: -123450, note: '' };
+  for (const query of ['1,234.50', '₱1,234.50', '1234.50', '1,234']) {
+    expect(matchesQuery(big, query, 'GCash', 'Food'), query).toBe(true);
+  }
+  expect(matchesQuery(big, '1,235', 'GCash', 'Food')).toBe(false);
+  expect(match('₱')).toBe(true); // nothing to look for yet
+});
+
 test('every word must match, in any field', () => {
   expect(match('lunch gcash')).toBe(true);
   expect(match('lunch bank')).toBe(false);

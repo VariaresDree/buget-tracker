@@ -1,8 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { listRecurringRules, type Category, type RecurringRule } from '../../db/repo';
+import {
+  listRecurringRules,
+  logRecurringNow,
+  type Category,
+  type RecurringRule,
+} from '../../db/repo';
+import { useBusy } from '../../hooks/useBusy';
 import { addDays, formatDay, todayISO } from '../../lib/dates';
 import { formatMoney } from '../../lib/money';
-import { useAppStore } from '../../store/useAppStore';
+import { showToast, useAppStore } from '../../store/useAppStore';
 import CategoryAvatar from '../categories/CategoryAvatar';
 import { ruleTitle } from '../recurring/RecurringForm';
 
@@ -18,6 +24,7 @@ export default function ComingUp({ categories, symbolOf }: Props) {
   const [rules, setRules] = useState<RecurringRule[]>([]);
   const dataEpoch = useAppStore((s) => s.dataEpoch);
   const setActiveTab = useAppStore((s) => s.setActiveTab);
+  const [busy, run] = useBusy();
 
   useEffect(() => {
     let current = true;
@@ -34,6 +41,12 @@ export default function ComingUp({ categories, symbolOf }: Props) {
     return rules.filter((r) => r.active && r.nextRunDate <= last); // soonest first already
   }, [rules]);
   if (due.length === 0) return null;
+
+  /** Paid before its date. */
+  async function logNow(rule: RecurringRule) {
+    const undo = await logRecurringNow(rule);
+    showToast(`${ruleTitle(rule, categories)} logged`, undo);
+  }
 
   return (
     <section>
@@ -54,8 +67,19 @@ export default function ComingUp({ categories, symbolOf }: Props) {
               <strong>{ruleTitle(rule, categories)}</strong>
               <span className="muted">{formatDay(rule.nextRunDate)}</span>
             </span>
-            <span className={rule.amount >= 0 ? 'amount income' : 'amount'}>
-              {formatMoney(rule.amount, symbolOf(rule.accountId))}
+            <span className="due-side">
+              <span className={rule.amount >= 0 ? 'amount income' : 'amount'}>
+                {formatMoney(rule.amount, symbolOf(rule.accountId))}
+              </span>
+              <button
+                type="button"
+                className="text-btn"
+                aria-label={`Log ${ruleTitle(rule, categories)} now`}
+                disabled={busy}
+                onClick={() => void run(() => logNow(rule))}
+              >
+                Log now
+              </button>
             </span>
           </li>
         ))}

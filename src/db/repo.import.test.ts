@@ -53,23 +53,22 @@ describe('commitImport', () => {
 });
 
 describe('existingImportHashes', () => {
-  test('returns the hash set for one account only', async () => {
+  test('counts each hash, for one account only', async () => {
     const a1 = await addAccount({ name: 'A1', type: 'bank', startingBalance: 0 });
     const a2 = await addAccount({ name: 'A2', type: 'bank', startingBalance: 0 });
     await commitImport(a1, [
       { date: '2026-07-01', amount: -100, note: '', importHash: 'h1' },
       { date: '2026-07-02', amount: -200, note: '', importHash: 'h2' },
+      { date: '2026-07-02', amount: -200, note: '', importHash: 'h2' },
     ]);
     await commitImport(a2, [{ date: '2026-07-03', amount: -300, note: '', importHash: 'h3' }]);
 
-    const set = await existingImportHashes(a1);
-    expect(set).toEqual(new Set(['h1', 'h2']));
-    expect(set.has('h3')).toBe(false);
+    expect(await existingImportHashes(a1)).toEqual(new Map([['h1', 1], ['h2', 2]]));
   });
 
   test('is empty for an account with no imports', async () => {
     const acct = await addAccount({ name: 'A', type: 'bank', startingBalance: 0 });
-    expect(await existingImportHashes(acct)).toEqual(new Set());
+    expect(await existingImportHashes(acct)).toEqual(new Map());
   });
 });
 

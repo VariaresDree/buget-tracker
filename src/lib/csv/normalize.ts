@@ -1,6 +1,8 @@
 // Pure heuristics that turn varied bank/e-wallet CSV shapes into normalized,
 // minor-unit transactions. No I/O, no crypto — 100% local, deterministic.
 
+import { daysInMonth } from '../dates';
+
 export interface ColumnMapping {
   date: number | null;
   description: number | null;
@@ -91,9 +93,11 @@ export function detectDateOrder(values: string[]): DateOrder {
 }
 
 function toISO(year: number, month: number, day: number): string | null {
-  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  if (month < 1 || month > 12) return null;
   const y = year < 100 ? 2000 + year : year;
-  return `${y}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  const inMonth = `${y}-${String(month).padStart(2, '0')}`;
+  if (day < 1 || day > daysInMonth(inMonth)) return null;
+  return `${inMonth}-${String(day).padStart(2, '0')}`;
 }
 
 /** Parse one date cell into ISO; ISO input is accepted regardless of `order`. */

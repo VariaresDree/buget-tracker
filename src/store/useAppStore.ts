@@ -93,6 +93,8 @@ interface AppState {
   dismissSyncNotice: () => void;
   /** Brief confirmation shown by <Toast>; null = nothing showing. */
   toast: string | null;
+  /** Takes back what the toast reports; null = that can't be. */
+  toastUndo: (() => Promise<void>) | null;
   /** What went wrong with the last action; stays up until dismissed or retried. */
   error: string | null;
   /** What an open form holds that leaving would drop, e.g. 'budgets'; null = nothing. */
@@ -178,6 +180,7 @@ export const useAppStore = create<AppState>()((set) => ({
   dirtyMarked: false,
   syncReplacedEdits: false,
   toast: null,
+  toastUndo: null,
   error: null,
   unsaved: null,
   loadFailed: false,
@@ -295,6 +298,7 @@ export const useAppStore = create<AppState>()((set) => ({
       dailyBudget: null,
       syncReplacedEdits: false,
       toast: null,
+      toastUndo: null,
       error: unsaved && `The app locked before your ${unsaved} were saved, so those changes are gone.`,
       unsaved: null,
       loadFailed: false,
@@ -572,8 +576,8 @@ export const useAppStore = create<AppState>()((set) => ({
 }));
 
 /** Confirm a completed action (saved, deleted, exported) without interrupting. */
-export function showToast(message: string): void {
-  useAppStore.setState({ toast: message, error: null });
+export function showToast(message: string, undo: (() => Promise<void>) | null = null): void {
+  useAppStore.setState({ toast: message, toastUndo: undo, error: null });
 }
 
 /** Say that an action didn't go through. */
@@ -582,6 +586,7 @@ export function showError(err: unknown): void {
   const full = [name, inner?.name].includes('QuotaExceededError'); // Dexie wraps some
   useAppStore.setState({
     toast: null,
+    toastUndo: null,
     error: full
       ? 'That wasn’t saved: this device is out of storage. Free up some space, then try again.'
       : 'Something went wrong and that didn’t finish. Please try again.',

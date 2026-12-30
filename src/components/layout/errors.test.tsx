@@ -25,7 +25,7 @@ describe('when a save fails', () => {
     const user = userEvent.setup();
     await renderApp();
     await openTab(user, 'Transactions');
-    await user.click(await screen.findByRole('button', { name: 'Add transaction' }));
+    await user.click(await screen.findByRole('button', { name: 'Quick add transaction' }));
     await user.type(screen.getByLabelText('Amount'), '50');
     vi.spyOn(db.transactions, 'add').mockRejectedValueOnce(outOfSpace());
     await user.click(screen.getByRole('button', { name: 'Save' }));

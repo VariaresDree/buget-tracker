@@ -20,7 +20,7 @@ import {
 import { getSessionKey, useAppStore } from '../store/useAppStore';
 import type { ColumnMapping, DateOrder, DecimalStyle } from '../lib/csv/normalize';
 import type { Encoding } from '../lib/csv/parse';
-import { computeCatchUp } from '../lib/recurrence';
+import { computeCatchUp, nextOccurrence } from '../lib/recurrence';
 import { addDays, todayISO } from '../lib/dates';
 import { mergeVaults, sameRow, sameVault, VAULT_TABLES, type Row, type VaultData } from '../sync/mergeVault';
 import {
@@ -351,18 +351,23 @@ export async function updateTransaction(
   return true;
 }
 
-/** Deleting a transfer leg deletes its counterpart too. */
-export async function deleteTransaction(id: number): Promise<void> {
+/**
+ * Deleting a transfer leg deletes its counterpart too. Returns how to take it back: the
+ * same rows under the same ids, so other devices see an edit rather than new entries.
+ */
+export async function deleteTransaction(id: number): Promise<() => Promise<void>> {
   getSessionKey();
-  await db.transaction('rw', db.transactions, async () => {
+  const deleted = await db.transaction('rw', db.transactions, async () => {
     const row = await db.transactions.get(id);
-    if (!row) return;
-    if (row.transferGroupId !== null) {
-      await db.transactions.where('transferGroupId').equals(row.transferGroupId).delete();
-    } else {
-      await db.transactions.delete(id);
-    }
+    if (!row) return [];
+    const rows =
+      row.transferGroupId === null
+        ? [row]
+        : await db.transactions.where('transferGroupId').equals(row.transferGroupId).toArray();
+    await db.transactions.bulkDelete(rows.map((r) => r.id!));
+    return rows;
   });
+  return async () => void (await db.transactions.bulkPut(deleted));
 }
 
 export interface TransactionFilter {
@@ -450,13 +455,15 @@ export async function commitImport(
   return records.length;
 }
 
-/** Set of importHashes already present for an account, for dedupe. */
-export async function existingImportHashes(accountId: number): Promise<Set<string>> {
+/** How many transactions of an account came from each imported row, to spot duplicates. */
+export async function existingImportHashes(accountId: number): Promise<Map<string, number>> {
   getSessionKey();
   const rows = await db.transactions.where('accountId').equals(accountId).toArray();
-  const hashes = new Set<string>();
-  for (const row of rows) if (row.importHash) hashes.add(row.importHash);
-  return hashes;
+  const counts = new Map<string, number>();
+  for (const { importHash } of rows) {
+    if (importHash) counts.set(importHash, (counts.get(importHash) ?? 0) + 1);
+  }
+  return counts;
 }
 
 // --- recurring rules ---
@@ -556,6 +563,47 @@ export async function listRecurringRules(): Promise<RecurringRule[]> {
   return rules.sort((a, b) => a.nextRunDate.localeCompare(b.nextRunDate));
 }
 
+/** The transaction a rule logs on `date`. */
+async function fromRule(
+  rule: Pick<RecurringRule, 'id' | 'accountId' | 'categoryId' | 'amount' | 'note'>,
+  date: string,
+): Promise<TransactionRow> {
+  const key = getSessionKey();
+  return {
+    date,
+    accountId: rule.accountId,
+    categoryId: rule.categoryId,
+    amountEnc: await encryptField(key, String(rule.amount)),
+    noteEnc: await encryptField(key, rule.note),
+    transferGroupId: null,
+    recurringRuleId: rule.id,
+    createdAt: Date.now(),
+  };
+}
+
+/**
+ * Log a rule's next transaction today, for a bill paid before its date, and move on to
+ * the one after so it isn't logged again. Returns how to take that back.
+ */
+export async function logRecurringNow(
+  rule: RecurringRule,
+  today: string = todayISO(),
+): Promise<() => Promise<void>> {
+  const record = await fromRule(rule, today);
+  const anchorDay = Number(rule.startDate.slice(8, 10));
+  const nextRunDate = nextOccurrence(rule.nextRunDate, rule.freq, rule.interval, anchorDay);
+  const active = rule.endDate === null || nextRunDate <= rule.endDate;
+  const id = await db.transaction('rw', db.transactions, db.recurringRules, async () => {
+    await db.recurringRules.update(rule.id, { nextRunDate, active });
+    return db.transactions.add(record);
+  });
+  return () =>
+    db.transaction('rw', db.transactions, db.recurringRules, async () => {
+      await db.transactions.delete(id);
+      await db.recurringRules.update(rule.id, { nextRunDate: rule.nextRunDate, active: rule.active });
+    });
+}
+
 /**
  * Generate any recurring transactions due on or before `today`, advancing each
  * rule's nextRunDate. Idempotent — safe to call on every unlock. Returns the
@@ -577,20 +625,14 @@ export async function runDueRecurring(today: string = todayISO()): Promise<numbe
     );
     if (dates.length === 0 && !deactivate) continue;
 
-    const amount = Number(await decryptField(key, row.amountEnc));
-    const note = await decryptField(key, row.noteEnc);
-    const records: TransactionRow[] = await Promise.all(
-      dates.map(async (date) => ({
-        date,
-        accountId: row.accountId,
-        categoryId: row.categoryId,
-        amountEnc: await encryptField(key, String(amount)),
-        noteEnc: await encryptField(key, note),
-        transferGroupId: null,
-        recurringRuleId: row.id,
-        createdAt: Date.now(),
-      })),
-    );
+    const rule = {
+      id: row.id!,
+      accountId: row.accountId,
+      categoryId: row.categoryId,
+      amount: Number(await decryptField(key, row.amountEnc)),
+      note: await decryptField(key, row.noteEnc),
+    };
+    const records = await Promise.all(dates.map((date) => fromRule(rule, date)));
     await db.transaction('rw', db.transactions, db.recurringRules, async () => {
       if (records.length > 0) await db.transactions.bulkAdd(records);
       await db.recurringRules.update(row.id!, { nextRunDate, active: !deactivate });

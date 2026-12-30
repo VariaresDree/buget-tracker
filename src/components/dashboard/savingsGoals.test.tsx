@@ -70,7 +70,7 @@ describe('in the account form', () => {
   async function edit(account: Partial<NewAccount>) {
     const user = await open(account);
     await openTab(user, 'Accounts');
-    await user.click(await screen.findByRole('button', { name: 'Edit Wallet' }));
+    await user.click(await screen.findByRole('button', { name: /^Wallet/ }));
     return user;
   }
   const save = (user: ReturnType<typeof userEvent.setup>) =>

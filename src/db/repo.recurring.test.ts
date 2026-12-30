@@ -8,6 +8,7 @@ import {
   deleteRecurringRule,
   listRecurringRules,
   listTransactions,
+  logRecurringNow,
   resumeRecurringRule,
   runDueRecurring,
   updateRecurringRule,
@@ -153,5 +154,36 @@ describe('recurring rules stay sane', () => {
     const good = await seedRule();
     await runDueRecurring('2026-05-01');
     expect((await listTransactions()).map((t) => t.accountId)).toEqual([good.accountId]);
+  });
+});
+
+describe('logging the next one early', () => {
+  const only = async () => (await listRecurringRules())[0];
+
+  test('logs it today and moves on to the one after, so it is not logged again', async () => {
+    await seedRule({ startDate: '2026-01-31', nextRunDate: '2026-02-28', note: 'Rent' });
+    await logRecurringNow(await only(), '2026-02-20');
+    expect(await listTransactions()).toMatchObject([
+      { date: '2026-02-20', amount: -150000, note: 'Rent', automatic: true },
+    ]);
+    expect((await only()).nextRunDate).toBe('2026-03-31'); // still the 31st, not the 28th
+    expect(await runDueRecurring('2026-03-01')).toBe(0);
+  });
+
+  test('can be taken back', async () => {
+    await seedRule({ startDate: '2026-02-01', nextRunDate: '2026-03-01' });
+    const before = await only();
+    const undo = await logRecurringNow(before, '2026-02-20');
+    await undo();
+    expect(await listTransactions()).toHaveLength(0);
+    expect(await only()).toEqual(before);
+  });
+
+  test('the last one ends it, and taking it back starts it again', async () => {
+    await seedRule({ startDate: '2026-02-01', nextRunDate: '2026-03-01', endDate: '2026-03-15' });
+    const undo = await logRecurringNow(await only(), '2026-02-20');
+    expect(await only()).toMatchObject({ active: false, nextRunDate: '2026-04-01' });
+    await undo();
+    expect(await only()).toMatchObject({ active: true, nextRunDate: '2026-03-01' });
   });
 });

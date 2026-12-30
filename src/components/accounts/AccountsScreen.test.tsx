@@ -49,7 +49,7 @@ describe('AccountsScreen', () => {
     await renderApp();
     await openAccountsTab(user);
 
-    await user.click(await screen.findByRole('button', { name: 'Edit Wallet' }));
+    await user.click(await screen.findByRole('button', { name: /^Wallet/ }));
     const nameInput = screen.getByLabelText('Name');
     await user.clear(nameInput);
     await user.type(nameInput, 'Cash Wallet');
@@ -66,7 +66,9 @@ describe('AccountsScreen', () => {
     await renderApp();
     await openAccountsTab(user);
 
-    await user.click(await screen.findByRole('button', { name: 'Delete Wallet' }));
+    // Inside the account, not a slip of the thumb away from opening it.
+    await user.click(await screen.findByRole('button', { name: /^Wallet/ }));
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
 
     expect(await screen.findByText(/no accounts yet/i)).toBeInTheDocument();
     expect(await listAccounts()).toHaveLength(0);

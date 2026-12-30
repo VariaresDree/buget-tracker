@@ -106,17 +106,22 @@ export function useImport() {
       dateOrder: map.dateOrder,
       decimal: map.decimal ?? undefined,
     });
-    const existing = await existingImportHashes(accountId);
-    const seen = new Set<string>();
-    const rows: PreviewRow[] = await Promise.all(
-      normalized.map(async (n) => {
-        if (!n.valid) return { ...n, importHash: '', isDuplicate: false, include: false };
-        const importHash = await computeImportHash(accountId, n.date, n.amount, n.description);
-        const isDuplicate = existing.has(importHash) || seen.has(importHash);
-        seen.add(importHash);
-        return { ...n, importHash, isDuplicate, include: !isDuplicate };
-      }),
-    );
+    const [existing, hashes] = await Promise.all([
+      existingImportHashes(accountId),
+      Promise.all(
+        normalized.map((n) =>
+          n.valid ? computeImportHash(accountId, n.date, n.amount, n.description) : '',
+        ),
+      ),
+    ]);
+    // Two equal rows in one statement are two equal payments (the same fare twice a day),
+    // so each is a duplicate only while there is one from before to account for it.
+    const rows = normalized.map((n, i): PreviewRow => {
+      const importHash = hashes[i];
+      const before = existing.get(importHash) ?? 0;
+      if (before > 0) existing.set(importHash, before - 1);
+      return { ...n, importHash, isDuplicate: before > 0, include: n.valid && before === 0 };
+    });
     setPreview(rows);
     setStep('preview');
   }

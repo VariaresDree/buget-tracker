@@ -7,6 +7,12 @@ import ImportPreview from './ImportPreview';
 import { useImport } from './useImport';
 import { useBackClose } from '../../hooks/useBackClose';
 
+const ImportHead = ({ title }: { title: string }) => (
+  <div className="screen-head" data-kicker="Vault Intake">
+    <h2>{title}</h2>
+  </div>
+);
+
 export default function ImportScreen() {
   const accounts = useAccounts();
   const symbolOf = useSymbolOf();
@@ -50,7 +56,7 @@ export default function ImportScreen() {
   if (accounts.length === 0) {
     return (
       <section>
-        <h2>Import CSV</h2>
+        <ImportHead title="Import CSV" />
         <p className="placeholder">Add an account first, then import a statement into it.</p>
       </section>
     );
@@ -58,8 +64,8 @@ export default function ImportScreen() {
 
   if (imp.step === 'pick') {
     return (
-      <section>
-        <h2>Import CSV</h2>
+      <section className="import-step">
+        <ImportHead title="Import CSV" />
         <p className="muted">
           Import a bank or e-wallet statement export. Parsing happens entirely on
           your device.
@@ -128,12 +134,13 @@ export default function ImportScreen() {
   }
 
   return (
-    <section>
-      <h2>Import complete</h2>
+    <section className="import-step">
+      <ImportHead title="Import complete" />
       <p>
         Imported {imp.result.added} transaction{imp.result.added === 1 ? '' : 's'}.
       </p>
       <button
+        className="btn-primary"
         onClick={() => {
           imp.reset();
           setPresetName('');

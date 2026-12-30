@@ -21,7 +21,7 @@ describe('TransactionsScreen', () => {
     await renderApp();
     await openTransactionsTab(user);
 
-    await user.click(screen.getByRole('button', { name: 'Add transaction' }));
+    await user.click(screen.getByRole('button', { name: 'Quick add transaction' }));
     await user.type(screen.getByLabelText('Amount'), '250');
     await user.type(screen.getByLabelText('Note'), 'lunch');
     await user.click(screen.getByRole('button', { name: 'Save' }));
@@ -40,7 +40,7 @@ describe('TransactionsScreen', () => {
     await renderApp();
     await openTransactionsTab(user);
 
-    await user.click(screen.getByRole('button', { name: 'Add transaction' }));
+    await user.click(screen.getByRole('button', { name: 'Quick add transaction' }));
     await user.click(screen.getByLabelText('Income'));
     await user.type(screen.getByLabelText('Amount'), '500');
     await user.click(screen.getByRole('button', { name: 'Save' }));
@@ -66,8 +66,7 @@ describe('TransactionsScreen', () => {
     await user.type(screen.getByLabelText('Amount'), '300');
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
-    expect(await screen.findByText('Transfer out')).toBeInTheDocument();
-    expect(screen.getByText('Transfer in')).toBeInTheDocument();
+    expect(await screen.findByText('Wallet → GCash')).toBeInTheDocument();
 
     const txs = await listTransactions();
     expect(txs).toHaveLength(2);
@@ -119,7 +118,7 @@ describe('TransactionsScreen', () => {
     await renderApp();
     await openTransactionsTab(user);
 
-    await user.click(screen.getByRole('button', { name: 'Add transaction' }));
+    await user.click(screen.getByRole('button', { name: 'Quick add transaction' }));
     const category = screen.getByLabelText('Category');
     await user.selectOptions(category, within(category).getByRole('option', { name: 'Food' }));
     await user.type(screen.getByLabelText('Amount'), '250');
@@ -143,7 +142,7 @@ describe('TransactionsScreen', () => {
     await renderApp();
     await openTransactionsTab(user);
 
-    await user.click(screen.getByRole('button', { name: 'Add transaction' }));
+    await user.click(screen.getByRole('button', { name: 'Quick add transaction' }));
     const category = screen.getByLabelText('Category');
     expect(within(category).getByRole('option', { name: 'Food' })).toBeInTheDocument();
     expect(within(category).queryByRole('option', { name: 'Salary' })).not.toBeInTheDocument();
@@ -234,7 +233,7 @@ describe('TransactionsScreen', () => {
     await renderApp();
     await openTab(user, 'Transactions');
 
-    await user.click(await screen.findByRole('button', { name: 'Add transaction' }));
+    await user.click(await screen.findByRole('button', { name: 'Quick add transaction' }));
     await user.type(screen.getByLabelText('Amount'), '150');
     const select = screen.getByLabelText('Category');
     expect(within(select).getAllByRole('option').map((o) => o.textContent!.trim())).toEqual([
@@ -258,7 +257,7 @@ describe('TransactionsScreen', () => {
     const user = userEvent.setup();
     await renderApp();
     await openTab(user, 'Transactions');
-    await user.click(await screen.findByRole('button', { name: /Transfer in/ }));
+    await user.click(await screen.findByRole('button', { name: /Wallet → Bank/ }));
 
     expect(screen.getByRole('heading', { name: 'Edit transfer' })).toBeInTheDocument();
     expect(screen.queryByLabelText('Expense')).not.toBeInTheDocument();
@@ -283,21 +282,72 @@ describe('TransactionsScreen', () => {
     const a1 = await addAccount({ name: 'Wallet', type: 'cash', startingBalance: 0 });
     const a2 = await addAccount({ name: 'Bank', type: 'bank', startingBalance: 0 });
     await addTransfer({ fromAccountId: a1, toAccountId: a2, amount: 3000, date: '2026-07-01' });
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     const user = userEvent.setup();
     await renderApp();
     await openTab(user, 'Transactions');
 
-    await user.click(await screen.findByRole('button', { name: /Transfer in/ }));
+    await user.click(await screen.findByRole('button', { name: /Wallet → Bank/ }));
     expect(screen.getByLabelText('From')).toHaveDisplayValue('Wallet');
     expect(screen.getByLabelText('To')).toHaveDisplayValue('Bank');
 
     await user.click(screen.getByRole('button', { name: 'Delete' }));
-    expect(await listTransactions()).toHaveLength(2); // declined
-    confirm.mockReturnValue(true);
-    await user.click(screen.getByRole('button', { name: 'Delete' }));
     expect(await screen.findByText('No transactions yet')).toBeInTheDocument();
     expect(await listTransactions()).toHaveLength(0);
+
+    // No question first; it can be taken back instead.
+    expect(screen.getByRole('status')).toHaveTextContent('Transfer deleted');
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText('Wallet → Bank')).toBeInTheDocument();
+    expect(await listTransactions()).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+  });
+
+  test('a transfer is one line, counted once; one account’s list shows its own side', async () => {
+    await unlockVault();
+    const a1 = await addAccount({ name: 'Wallet', type: 'cash', startingBalance: 0 });
+    const a2 = await addAccount({ name: 'Bank', type: 'bank', startingBalance: 0 });
+    await addTransfer({ fromAccountId: a1, toAccountId: a2, amount: 3000, date: '2026-07-01', note: 'savings' });
+    const user = userEvent.setup();
+    await renderApp();
+    await openTab(user, 'Transactions');
+    const row = (await screen.findByText('Wallet → Bank')).closest('li')!;
+    expect(row).toHaveTextContent('Transfer · savings');
+    expect(row).toHaveTextContent('₱30.00');
+    expect(row).not.toHaveTextContent('-₱');
+    expect(screen.getByText('1 transaction')).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText('Account'), 'Bank');
+    const side = (await screen.findByText('Transfer in')).closest('li')!;
+    // Money moved is not money earned, so it isn't shown as income.
+    expect(within(side).getByText('₱30.00')).not.toHaveClass('income');
+  });
+
+  test('each day says what was spent, leaving out transfers and income', async () => {
+    await unlockVault();
+    const a1 = await addAccount({ name: 'Wallet', type: 'cash', startingBalance: 0 });
+    const a2 = await addAccount({ name: 'Bank', type: 'bank', startingBalance: 0 });
+    const date = todayISO();
+    await addTransaction({ date, accountId: a1, amount: -10000 });
+    await addTransaction({ date, accountId: a1, amount: -2550 });
+    await addTransaction({ date, accountId: a2, amount: 999900 });
+    await addTransfer({ fromAccountId: a1, toAccountId: a2, amount: 3000, date });
+    await addTransaction({ date: addDays(date, -1), accountId: a2, amount: 100 });
+    const user = userEvent.setup();
+    await renderApp();
+    await openTab(user, 'Transactions');
+    const day = (name: string) => screen.getByRole('heading', { name }).parentElement!;
+    await screen.findByRole('heading', { name: 'Today' });
+    expect(day('Today')).toHaveTextContent('₱125.50 spent');
+    expect(day('Yesterday')).not.toHaveTextContent('spent');
+  });
+
+  test('with no account yet, leads to adding one', async () => {
+    const user = userEvent.setup();
+    await unlockVault();
+    await renderApp();
+    await openTab(user, 'Transactions');
+    await user.click(await screen.findByRole('button', { name: 'Add an account' }));
+    expect(await screen.findByRole('heading', { name: 'Accounts' })).toBeInTheDocument();
   });
 
   test('a transaction needs a date', async () => {
@@ -306,7 +356,7 @@ describe('TransactionsScreen', () => {
     const user = userEvent.setup();
     await renderApp();
     await openTab(user, 'Transactions');
-    await user.click(await screen.findByRole('button', { name: 'Add transaction' }));
+    await user.click(await screen.findByRole('button', { name: 'Quick add transaction' }));
     await user.type(screen.getByLabelText('Amount'), '10');
     fireEvent.change(screen.getByLabelText('Date'), { target: { value: '' } });
     await user.click(screen.getByRole('button', { name: 'Save' }));

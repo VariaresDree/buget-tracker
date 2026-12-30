@@ -77,10 +77,12 @@ describe('a transfer between currencies', () => {
     await user.type(screen.getByLabelText('Amount received ($)'), '10');
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
-    await screen.findByText('Transfer in');
+    const row = (await screen.findByText('Wallet → Dollars')).closest('li')!;
+    expect(row).toHaveTextContent('₱580.00');
+    expect(row).toHaveTextContent('$10.00 received');
     const amounts = Object.fromEntries((await listTransactions()).map((t) => [t.accountId, t.amount]));
     expect(amounts).toEqual({ [wallet]: -58000, [dollars]: 1000 });
-    await user.click(screen.getByRole('button', { name: /Transfer in/ }));
+    await user.click(screen.getByRole('button', { name: /Wallet → Dollars/ }));
     expect(screen.getByLabelText('Amount sent (₱)')).toHaveValue('580.00');
     expect(screen.getByLabelText('Amount received ($)')).toHaveValue('10.00');
   });

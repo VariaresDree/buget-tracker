@@ -31,7 +31,7 @@ async function openLedger() {
   await renderApp();
   await openTab(user, 'Transactions');
   await screen.findByText('market');
-  await user.click(screen.getByText('More filters'));
+  await user.click(screen.getByText('Filters'));
   return user;
 }
 
