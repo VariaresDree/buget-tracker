@@ -91,6 +91,13 @@ describe('parseCsvDate', () => {
     expect(parseCsvDate('2026-07-01', 'dmy')).toBe('2026-07-01');
   });
 
+  test('a day the month does not have is not a date', () => {
+    expect(parseCsvDate('31/02/2026', 'dmy')).toBeNull();
+    expect(parseCsvDate('2026-06-31', 'iso')).toBeNull();
+    expect(parseCsvDate('29 Feb 2027', 'dmy')).toBeNull();
+    expect(parseCsvDate('29 Feb 2028', 'dmy')).toBe('2028-02-29');
+  });
+
   test('parses DMY and MDY into ISO', () => {
     expect(parseCsvDate('13/07/2026', 'dmy')).toBe('2026-07-13');
     expect(parseCsvDate('07/13/2026', 'mdy')).toBe('2026-07-13');

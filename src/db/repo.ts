@@ -450,13 +450,15 @@ export async function commitImport(
   return records.length;
 }
 
-/** Set of importHashes already present for an account, for dedupe. */
-export async function existingImportHashes(accountId: number): Promise<Set<string>> {
+/** How many transactions of an account came from each imported row, to spot duplicates. */
+export async function existingImportHashes(accountId: number): Promise<Map<string, number>> {
   getSessionKey();
   const rows = await db.transactions.where('accountId').equals(accountId).toArray();
-  const hashes = new Set<string>();
-  for (const row of rows) if (row.importHash) hashes.add(row.importHash);
-  return hashes;
+  const counts = new Map<string, number>();
+  for (const { importHash } of rows) {
+    if (importHash) counts.set(importHash, (counts.get(importHash) ?? 0) + 1);
+  }
+  return counts;
 }
 
 // --- recurring rules ---

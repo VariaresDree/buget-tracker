@@ -54,11 +54,20 @@ describe('formatDay', () => {
     expect(formatDay('2025-12-31', '2026-01-01')).toBe('Yesterday');
   });
 
-  test('older days show the date, with the year only when it differs', () => {
+  test('other days show the date, with the year only where it could be mistaken', () => {
     const sameYear = formatDay('2026-07-03', '2026-07-12');
     expect(sameYear).toMatch(/3/);
     expect(sameYear).not.toMatch(/2026/);
     expect(formatDay('2025-07-03', '2026-07-12')).toMatch(/2025/);
+    // Around New Year a date days away needs no year.
+    expect(formatDay('2027-01-04', '2026-12-30')).not.toMatch(/2027/);
+    expect(formatDay('2026-12-05', '2027-01-02')).not.toMatch(/2026/);
+    expect(formatDay('2027-07-18', '2026-12-30')).toMatch(/2027/);
+  });
+
+  test('something that is no date is shown as it is, and breaks nothing', () => {
+    expect(formatDay('2026-13-01', '2026-07-12')).toBe('2026-13-01');
+    expect(formatDay('', '2026-07-12')).toBe('');
   });
 });
 

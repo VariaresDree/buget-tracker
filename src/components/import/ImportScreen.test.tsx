@@ -55,6 +55,28 @@ describe('CSV import', () => {
     });
   });
 
+  test('two identical rows in one statement are two transactions, until both are in', async () => {
+    await unlockVault();
+    const acct = await addAccount({ name: 'BPI', type: 'bank', startingBalance: 0 });
+    const fares = ['Date,Description,Amount', '2026-07-13,Jeepney,-13.00', '2026-07-13,Jeepney,-13.00'].join('\n');
+    const user = userEvent.setup();
+    await renderApp();
+    await openImport(user);
+    await toMapStep(user, csvFile(fares));
+    await user.click(screen.getByRole('button', { name: 'Preview' }));
+    await user.click(await screen.findByRole('button', { name: 'Import 2 transactions' }));
+    await screen.findByText(/imported 2 transactions/i);
+    expect(await listTransactions({ accountId: acct })).toHaveLength(2);
+
+    // The same statement again: now both really are duplicates.
+    await user.click(screen.getByRole('button', { name: 'Import another file' }));
+    await toMapStep(user, csvFile(fares));
+    await user.click(screen.getByRole('button', { name: 'Preview' }));
+    await screen.findByRole('heading', { name: 'Review import' });
+    expect(screen.getAllByText(/· Duplicate/)).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Import 0 transactions' })).toBeDisabled();
+  });
+
   test('flags duplicates and imports only new rows', async () => {
     await unlockVault();
     const acct = await addAccount({ name: 'BPI', type: 'bank', startingBalance: 0 });

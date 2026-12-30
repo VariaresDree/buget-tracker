@@ -61,11 +61,18 @@ export function formatMonth(month: string): string {
   return monthFormat.format(new Date(`${month}-01T00:00Z`));
 }
 
-/** "Today", "Yesterday", "Tomorrow", or "Fri, 14 Nov" (with the year when it isn't this one). */
+const HALF_A_YEAR = 183 * 86_400_000;
+
+/** "Today", "Yesterday", "Tomorrow", or "Fri, 14 Nov", with the year where that could be mistaken. */
 export function formatDay(dateISO: string, today: string = todayISO()): string {
   if (dateISO === today) return 'Today';
   if (dateISO === addDays(today, -1)) return 'Yesterday';
   if (dateISO === addDays(today, 1)) return 'Tomorrow';
-  const format = dateISO.slice(0, 4) === today.slice(0, 4) ? dayFormat : dayYearFormat;
-  return format.format(new Date(`${dateISO}T00:00Z`));
+  const date = Date.parse(`${dateISO}T00:00Z`);
+  // No date at all: better shown as it is than an error that takes the screen with it.
+  if (Number.isNaN(date)) return dateISO;
+  const clear =
+    dateISO.slice(0, 4) === today.slice(0, 4) ||
+    Math.abs(date - Date.parse(`${today}T00:00Z`)) < HALF_A_YEAR;
+  return (clear ? dayFormat : dayYearFormat).format(date);
 }
