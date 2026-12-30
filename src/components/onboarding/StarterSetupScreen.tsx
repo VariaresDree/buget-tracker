@@ -58,7 +58,7 @@ export default function StarterSetupScreen() {
             >
               {busy ? 'Exporting…' : exported ? 'Backup saved ✓' : 'Export backup now'}
             </button>
-            <button type="button" onClick={finishOnboarding}>
+            <button type="button" className="btn-primary" onClick={finishOnboarding}>
               Finish setup
             </button>
           </div>

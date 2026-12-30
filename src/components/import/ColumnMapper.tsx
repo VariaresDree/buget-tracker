@@ -153,7 +153,7 @@ export default function ColumnMapper(props: Props) {
         <button type="button" className="secondary" onClick={props.onCancel}>
           Cancel
         </button>
-        <button type="button" onClick={props.onPreview}>
+        <button type="button" className="btn-primary" onClick={props.onPreview}>
           Preview
         </button>
       </div>

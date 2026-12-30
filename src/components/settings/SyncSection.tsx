@@ -79,7 +79,11 @@ export default function SyncSection() {
           </p>
           {syncStatus === 'passphrase' && <ChooseCopy />}
           <div className="backup-actions">
-            <button onClick={() => void runSync()} disabled={syncStatus === 'syncing'}>
+            <button
+              className="secondary"
+              onClick={() => void runSync()}
+              disabled={syncStatus === 'syncing'}
+            >
               Sync now
             </button>
             <button className="secondary" onClick={() => void onSignOut()}>
@@ -108,7 +112,7 @@ export default function SyncSection() {
           {error && <p className="form-error" role="alert">{error}</p>}
           {notice && <p className="muted">{notice}</p>}
           <div className="backup-actions">
-            <button type="submit" disabled={busy}>Sign in</button>
+            <button type="submit" className="btn-primary" disabled={busy}>Sign in</button>
             <button type="button" className="secondary" disabled={busy}
               onClick={(e) => void authenticate('up', e)}>
               Create account
