@@ -22,6 +22,7 @@ import BudgetBar from './BudgetBar';
 import BudgetPlanner from './BudgetPlanner';
 import ComingUp from './ComingUp';
 import DailyTracker from './DailyTracker';
+import MonthlyTrend from './MonthlyTrend';
 import SavingsGoals from './SavingsGoals';
 import TrophyStrip from './TrophyStrip';
 
@@ -255,6 +256,14 @@ export default function DashboardScreen() {
               <CategoryPie slices={slices} symbol={symbol} />
             </Suspense>
           </ErrorBoundary>
+          {transactions && (
+            <MonthlyTrend
+              transactions={transactions}
+              month={month}
+              symbol={symbol}
+              onSelect={setMonth}
+            />
+          )}
         </div>
       </div>
 

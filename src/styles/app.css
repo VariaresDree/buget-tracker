@@ -2256,6 +2256,13 @@ input[type='color'] {
   background: var(--danger);
 }
 
+/* A month that isn't over yet: the same colour, not filled in. */
+.day-bar.running {
+  border: 1.5px solid var(--astral);
+  border-bottom: none;
+  background: repeating-linear-gradient(-45deg, var(--astral) 0 3px, transparent 3px 8px);
+}
+
 .day-value,
 .day-name {
   font-size: var(--fs-caption);
