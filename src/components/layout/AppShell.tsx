@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Lock } from 'lucide-react';
 import { useAccounts } from '../../hooks/useAccounts';
+import { useAppUpdate } from '../../hooks/useAppUpdate';
 import { useAutoLock } from '../../hooks/useAutoLock';
 import { useAutoSync } from '../../hooks/useAutoSync';
 import { useBackClose } from '../../hooks/useBackClose';
@@ -115,6 +116,7 @@ export default function AppShell() {
     document.getElementById('main')?.focus({ preventScroll: true });
   }, [activeTab]);
 
+  useAppUpdate();
   useAutoLock();
   useAutoSync();
   useTransactionLoader();

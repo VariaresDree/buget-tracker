@@ -288,6 +288,8 @@ export default function SettingsScreen() {
       <div className="settings-card">
         <SyncSection />
       </div>
+
+      {__APP_VERSION__ && <p className="muted">App version {__APP_VERSION__}</p>}
     </section>
   );
 }
