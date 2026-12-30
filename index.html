@@ -55,7 +55,7 @@
               if (!registration) return;
               return caches.keys().then(function (names) {
                 var own = names.filter(function (name) {
-                  return name.endsWith(registration.scope); // others may share this address
+                  return name.indexOf(registration.scope) !== -1; // others may share this address
                 });
                 return Promise.all(
                   own.map(function (name) {
