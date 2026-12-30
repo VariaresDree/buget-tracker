@@ -10,6 +10,8 @@ interface Props {
   month: string;
   symbol: string;
   onSelect: (month: string) => void;
+  /** Open the whole year. */
+  onYear: () => void;
 }
 
 const shortName = (month: string) =>
@@ -22,7 +24,7 @@ function comparison({ from, amount, sameDays }: NonNullable<Trend['change']>, sy
 }
 
 /** Is spending going up or down? One bar a month; tapping one opens it on Home. */
-export default function MonthlyTrend({ transactions, month, symbol, onSelect }: Props) {
+export default function MonthlyTrend({ transactions, month, symbol, onSelect, onYear }: Props) {
   const today = todayISO();
   const { months, change, average } = useMemo(
     () => monthlyTrend(transactions, month, today),
@@ -37,7 +39,12 @@ export default function MonthlyTrend({ transactions, month, symbol, onSelect }: 
 
   return (
     <section>
-      <h3 className="section-title">Month by month</h3>
+      <div className="tracker-head">
+        <h3 className="section-title">Month by month</h3>
+        <button type="button" className="text-btn" onClick={onYear}>
+          Year in review
+        </button>
+      </div>
       <div className="chart-box tracker">
         <h4>{formatMonth(month)}</h4>
         <p className="tracker-amount">

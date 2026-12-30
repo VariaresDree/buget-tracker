@@ -1,7 +1,7 @@
-import { ArrowDownLeft, ArrowUpRight, Scale } from 'lucide-react';
 import { formatMoney } from '../../lib/money';
 import Amount from '../common/Amount';
 import TreasuryScene from '../common/TreasuryScene';
+import TotalTiles from './TotalTiles';
 
 interface Props {
   /** null = still loading. */
@@ -20,28 +20,7 @@ export default function BalanceHero({ totalBalance, income, expense, symbol, oth
       <TreasuryScene />
       <span className="hero-label">Total balance</span>
       <span className="hero-amount"><Amount value={totalBalance} symbol={symbol} /></span>
-      <div className="hero-pills">
-        <span className="hero-pill income">
-          <ArrowDownLeft size={16} aria-hidden="true" />
-          <span>Income</span>
-          <span className="amount"><Amount value={income} symbol={symbol} /></span>
-        </span>
-        <span className="hero-pill expense">
-          <ArrowUpRight size={16} aria-hidden="true" />
-          <span>Spent</span>
-          <span className="amount"><Amount value={expense} symbol={symbol} /></span>
-        </span>
-        <span className="hero-pill">
-          <Scale size={16} aria-hidden="true" />
-          <span>Net</span>
-          <span className="amount">
-            <Amount
-              value={income === null || expense === null ? null : income - expense}
-              symbol={symbol}
-            />
-          </span>
-        </span>
-      </div>
+      <TotalTiles income={income} expense={expense} symbol={symbol} />
       {others.length > 0 && (
         <ul className="hero-others">
           {others.map((other) => (
