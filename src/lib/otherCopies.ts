@@ -1,5 +1,5 @@
 // The installed app and any browser tab of it share one storage. When one of them is
-// frozen while holding on to it, the others wait. See public/release-storage.js.
+// frozen while holding on to it, the others wait. See src/sw.js.
 
 /** Tells the service worker that this copy is running, so it is left alone. */
 export function answerServiceWorker(): void {

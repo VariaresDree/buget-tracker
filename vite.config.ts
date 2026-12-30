@@ -13,11 +13,13 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      strategies: 'injectManifest',
+      srcDir: 'src',
+      filename: 'sw.js',
+      // As a file of its own, this would have to come through the worker first.
+      injectRegister: 'inline',
       // The default list leaves fonts out, and they must be there offline too.
-      workbox: {
-        globPatterns: ['**/*.{js,css,html,woff2}'],
-        importScripts: ['release-storage.js'],
-      },
+      injectManifest: { globPatterns: ['**/*.{js,css,html,woff2}'] },
       manifest: {
         name: 'Budget Tracker',
         short_name: 'Budget',
