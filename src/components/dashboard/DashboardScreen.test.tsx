@@ -126,6 +126,11 @@ describe('DashboardScreen', () => {
     const foodRow = within(budgets).getByText('Food').closest('li')!;
     expect(within(foodRow).getByText('₱3,000.00')).toBeInTheDocument();
     expect(within(foodRow).getByText('₱3,000.00 left')).toBeInTheDocument();
+    // Folded away, so many categories don't make Home endless.
+    const insideList = within(foodRow).getByText('Groceries').closest('details')!;
+    expect(insideList.open).toBe(false);
+    await userEvent.click(within(foodRow).getByText('2 inside'));
+    expect(insideList.open).toBe(true);
     const inside = within(foodRow).getByRole('list', { name: 'Inside Food' });
     expect(within(inside).getByText('₱2,900.00')).toBeInTheDocument();
     const other = within(inside).getByText('Other Food').closest('li')!;

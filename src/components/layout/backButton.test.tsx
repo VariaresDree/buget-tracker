@@ -23,7 +23,7 @@ describe('phone back button', () => {
     await renderApp();
     await openTab(user, 'Transactions');
 
-    await user.click(await screen.findByRole('button', { name: 'Add transaction' }));
+    await user.click(await screen.findByRole('button', { name: 'Quick add transaction' }));
     expect(screen.getByRole('heading', { name: 'Add transaction' })).toBeInTheDocument();
 
     await pressBack();
@@ -70,7 +70,7 @@ describe('phone back button', () => {
     await renderApp();
     await openTab(user, 'Transactions');
 
-    await user.click(await screen.findByRole('button', { name: 'Add transaction' }));
+    await user.click(await screen.findByRole('button', { name: 'Quick add transaction' }));
     await user.type(screen.getByLabelText('Amount'), '12.50');
     await user.click(screen.getByRole('button', { name: 'Save' }));
 

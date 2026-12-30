@@ -213,7 +213,12 @@ export default function DashboardScreen() {
           ) : (
             <ul className="card-list budget-list" aria-label="Budgets">
               {shown.map(({ category, children }) => (
-                <BudgetBar key={category.id} {...barProps(category)}>
+                <BudgetBar
+                  key={category.id}
+                  {...barProps(category)}
+                  // What is logged to the general one itself makes a row of its own.
+                  inside={children.length + ((spend.get(category.id) ?? 0) > 0 ? 1 : 0)}
+                >
                   {children.length > 0 && (
                     <ul className="budget-sub" aria-label={`Inside ${category.name}`}>
                       {children.map((c) => (

@@ -170,7 +170,7 @@ export default function RecurringForm({ accounts, rule, onDone, onDelete }: Prop
       <input id="r-end" {...invalid('r-end')} type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
       <FieldError error={error} field="r-end" />
 
-      <div className="form-actions">
+      <div className="form-actions sticky-actions">
         {onDelete && (
           <button type="button" className="danger push-start" disabled={busy} onClick={onDelete}>
             Delete

@@ -7,6 +7,8 @@ import { saveFile } from '../../lib/backupFile';
 import { formatDay, formatMonth, monthOf } from '../../lib/dates';
 import { transactionsCsv } from '../../lib/exportCsv';
 import { useSymbolOf } from '../../hooks/useSymbolOf';
+import { isForeign } from '../../lib/currency';
+import { formatMoney } from '../../lib/money';
 import { matchesQuery } from '../../lib/search';
 import { showToast, useAppStore } from '../../store/useAppStore';
 import CategoryOptions from '../categories/CategoryOptions';
@@ -41,6 +43,7 @@ export default function TransactionsScreen() {
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(PAGE);
   const openQuickAdd = useAppStore((s) => s.openQuickAdd);
+  const setActiveTab = useAppStore((s) => s.setActiveTab);
 
   const months = useMemo(
     () => [...new Set((transactions ?? []).map((t) => monthOf(t.date)))].sort().reverse(),
@@ -98,10 +101,11 @@ export default function TransactionsScreen() {
   );
 
   const showAccount = accounts.length > 1 && filterAccount === 'all';
-  const moreFilters = [filterType !== 'all', filterCategory !== 'all', from !== '', to !== '']
-    .filter(Boolean).length;
-  const filtering =
-    query.trim() !== '' || filterAccount !== 'all' || filterMonth !== 'all' || moreFilters > 0;
+  const filters = [
+    filterAccount !== 'all', filterMonth !== 'all', filterType !== 'all',
+    filterCategory !== 'all', from !== '', to !== '',
+  ].filter(Boolean).length;
+  const filtering = query.trim() !== '' || filters > 0;
   function clearFilters() {
     setQuery('');
     setFilterAccount('all');
@@ -119,27 +123,49 @@ export default function TransactionsScreen() {
     showToast('Exported. This file is not encrypted.');
   }
 
-  // `visible` is newest-first, so each day's rows are already together.
+  // A transfer with both sides in view is one line, for the side it was sent from.
+  const { listed, arrivals } = useMemo(() => {
+    const isSent = (t: Transaction) => t.transferGroupId !== null && t.amount < 0;
+    const sent = new Set(visible.filter(isSent).map((t) => t.transferGroupId));
+    const arrivals = new Map<string, Transaction>();
+    const listed = visible.filter((t) => {
+      if (t.transferGroupId === null || t.amount < 0 || !sent.has(t.transferGroupId)) return true;
+      arrivals.set(t.transferGroupId, t);
+      return false;
+    });
+    return { listed, arrivals };
+  }, [visible]);
+
+  // From everything in view, not only the rows drawn so far.
+  const main = useAppStore((s) => s.settings.currencyCode);
+  const mainSymbol = useAppStore((s) => s.settings.currencySymbol);
+  const spentOn = useMemo(() => {
+    const foreign = new Set(accounts.filter((a) => isForeign(a, main)).map((a) => a.id));
+    const spent = new Map<string, number>();
+    for (const t of visible) {
+      if (t.amount >= 0 || t.transferGroupId !== null || foreign.has(t.accountId)) continue;
+      spent.set(t.date, (spent.get(t.date) ?? 0) - t.amount);
+    }
+    return spent;
+  }, [visible, accounts, main]);
+
+  // `listed` is newest-first, so each day's rows are already together.
   const days = useMemo(() => {
     const groups: { date: string; rows: Transaction[] }[] = [];
-    for (const tx of visible.slice(0, limit)) {
+    for (const tx of listed.slice(0, limit)) {
       const last = groups[groups.length - 1];
       if (last?.date === tx.date) last.rows.push(tx);
       else groups.push({ date: tx.date, rows: [tx] });
     }
     return groups;
-  }, [visible, limit]);
+  }, [listed, limit]);
 
   const open = useCallback((tx: Transaction) => setMode({ kind: 'open', tx }), []);
 
   async function onDelete(tx: Transaction) {
-    const message = tx.transferGroupId
-      ? 'Delete this transfer from both accounts?'
-      : 'Delete this transaction?';
-    if (!window.confirm(message)) return;
-    await deleteTransaction(tx.id);
+    const undo = await deleteTransaction(tx.id);
     closeForm();
-    showToast(tx.transferGroupId ? 'Transfer deleted' : 'Transaction deleted');
+    showToast(tx.transferGroupId ? 'Transfer deleted' : 'Transaction deleted', undo);
   }
 
   function closeForm() {
@@ -165,13 +191,6 @@ export default function TransactionsScreen() {
         <h2>Transactions</h2>
         <div className="screen-actions">
           <button
-            className="btn-primary"
-            disabled={accounts.length === 0}
-            onClick={() => openQuickAdd()}
-          >
-            Add transaction
-          </button>
-          <button
             className="secondary"
             disabled={accounts.length < 2}
             onClick={() => openQuickAdd('transfer')}
@@ -181,54 +200,49 @@ export default function TransactionsScreen() {
         </div>
       </div>
 
-      <div className="filters">
-        <div className="filter-field filter-search">
-          <label htmlFor="filter-search">Search</label>
-          <input
-            id="filter-search"
-            type="search"
-            placeholder="Note, category, account or amount"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </div>
-        <div className="filter-field">
-          <label htmlFor="filter-account">Account</label>
-          <select
-            id="filter-account"
-            value={filterAccount === 'all' ? 'all' : String(filterAccount)}
-            onChange={(e) =>
-              setFilterAccount(e.target.value === 'all' ? 'all' : Number(e.target.value))
-            }
-          >
-            <option value="all">All accounts</option>
-            {accounts.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="filter-field">
-          <label htmlFor="filter-month">Month</label>
-          <select
-            id="filter-month"
-            value={filterMonth}
-            onChange={(e) => setFilterMonth(e.target.value)}
-          >
-            <option value="all">All months</option>
-            {months.map((m) => (
-              <option key={m} value={m}>
-                {formatMonth(m)}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-
+      <input
+        id="filter-search"
+        type="search"
+        aria-label="Search"
+        placeholder="Search notes, categories, amounts"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+      />
       <details className="more-filters">
-        <summary>More filters{moreFilters > 0 && ` (${moreFilters})`}</summary>
+        <summary>Filters{filters > 0 && ` (${filters})`}</summary>
         <div className="filters">
+          <div className="filter-field">
+            <label htmlFor="filter-account">Account</label>
+            <select
+              id="filter-account"
+              value={filterAccount === 'all' ? 'all' : String(filterAccount)}
+              onChange={(e) =>
+                setFilterAccount(e.target.value === 'all' ? 'all' : Number(e.target.value))
+              }
+            >
+              <option value="all">All accounts</option>
+              {accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="filter-field">
+            <label htmlFor="filter-month">Month</label>
+            <select
+              id="filter-month"
+              value={filterMonth}
+              onChange={(e) => setFilterMonth(e.target.value)}
+            >
+              <option value="all">All months</option>
+              {months.map((m) => (
+                <option key={m} value={m}>
+                  {formatMonth(m)}
+                </option>
+              ))}
+            </select>
+          </div>
           <div className="filter-field">
             <label htmlFor="filter-type">Type</label>
             <select
@@ -271,7 +285,7 @@ export default function TransactionsScreen() {
       {visible.length > 0 && (
         <div className="list-summary">
           <span className="muted">
-            {`${visible.length.toLocaleString()} transaction${visible.length === 1 ? '' : 's'}`}
+            {`${listed.length.toLocaleString()} transaction${listed.length === 1 ? '' : 's'}`}
           </span>
           {filtering && (
             <button type="button" className="text-btn" onClick={clearFilters}>
@@ -295,6 +309,8 @@ export default function TransactionsScreen() {
               ? 'Add an account first, then log your spending and income here.'
               : 'Log your first expense or income to see it here.'
           }
+          actionLabel={accounts.length === 0 ? 'Add an account' : undefined}
+          onAction={accounts.length === 0 ? () => setActiveTab('accounts') : undefined}
         />
       ) : visible.length === 0 ? (
         <EmptyState
@@ -307,23 +323,40 @@ export default function TransactionsScreen() {
       ) : (
         days.map((day) => (
           <section key={day.date}>
-            <h3 className="day-header">{formatDay(day.date)}</h3>
+            <div className="day-header">
+              <h3>{formatDay(day.date)}</h3>
+              {spentOn.has(day.date) && (
+                <span>{formatMoney(spentOn.get(day.date)!, mainSymbol)} spent</span>
+              )}
+            </div>
             <ul className="card-list">
-              {day.rows.map((tx) => (
-                <TransactionRow
-                  key={tx.id}
-                  tx={tx}
-                  categories={categories}
-                  symbol={symbolOf(tx.accountId)}
-                  account={showAccount ? accountName(tx.accountId) : undefined}
-                  onOpen={open}
-                />
-              ))}
+              {day.rows.map((tx) => {
+                const symbol = symbolOf(tx.accountId);
+                const arrival = arrivals.get(tx.transferGroupId ?? '');
+                const arrived =
+                  arrival && formatMoney(arrival.amount, symbolOf(arrival.accountId));
+                return (
+                  <TransactionRow
+                    key={tx.id}
+                    tx={tx}
+                    categories={categories}
+                    symbol={symbol}
+                    account={showAccount ? accountName(tx.accountId) : undefined}
+                    route={
+                      arrival && `${accountName(tx.accountId)} → ${accountName(arrival.accountId)}`
+                    }
+                    received={
+                      arrived === formatMoney(-tx.amount, symbol) ? undefined : arrived && `${arrived} received`
+                    }
+                    onOpen={open}
+                  />
+                );
+              })}
             </ul>
           </section>
         ))
       )}
-      {visible.length > limit && <ShowOlder onShow={() => setLimit((n) => n + PAGE)} />}
+      {listed.length > limit && <ShowOlder onShow={() => setLimit((n) => n + PAGE)} />}
     </section>
   );
 }

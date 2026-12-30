@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Pencil, Trash2, Wallet } from 'lucide-react';
+import { ChevronRight, Wallet } from 'lucide-react';
 import { deleteAccount, type Account } from '../../db/repo';
 import { refreshAccounts, useAccounts } from '../../hooks/useAccounts';
 import { computeBalances } from '../../lib/balances';
@@ -33,6 +33,7 @@ export default function AccountsScreen() {
     if (!window.confirm(`Delete ${account.name} with all its transactions and recurring ones?`)) return;
     await deleteAccount(account.id);
     await refreshAccounts();
+    setMode('list');
     showToast('Account deleted');
   }
 
@@ -46,12 +47,17 @@ export default function AccountsScreen() {
       />;
   }
   if (typeof mode === 'object') {
-    return (
-      <AccountForm
-        account={accounts.find((a) => a.id === mode.editId)}
-        onDone={() => setMode('list')}
-      />
-    );
+    const account = accounts.find((a) => a.id === mode.editId);
+    // Gone (a sync can remove it): fall through to the list, not a blank form.
+    if (account) {
+      return (
+        <AccountForm
+          account={account}
+          onDone={() => setMode('list')}
+          onDelete={() => void onDelete(account)}
+        />
+      );
+    }
   }
 
   return (
@@ -80,35 +86,21 @@ export default function AccountsScreen() {
           {accounts.map((account) => {
             const Icon = ACCOUNT_ICONS[account.type];
             return (
-              <li key={account.id}>
-                <div className="row-lead">
+              <li key={account.id} className="tap-row">
+                {/* The whole row opens it; Delete is inside. */}
+                <button type="button" onClick={() => setMode({ editId: account.id })}>
                   <span className="row-avatar" aria-hidden="true">
                     <Icon size={20} strokeWidth={1.75} />
                   </span>
-                  <div className="row-main">
+                  <span className="row-main">
                     <strong>{account.name}</strong>
                     <span className="muted">{ACCOUNT_TYPE_LABELS[account.type]}</span>
-                  </div>
-                </div>
-                <div className="row-side">
+                  </span>
                   <span className="amount">
                     <Amount value={balances?.get(account.id) ?? null} symbol={symbolOf(account.id)} />
                   </span>
-                  <button
-                    className="icon-btn"
-                    aria-label={`Edit ${account.name}`}
-                    onClick={() => setMode({ editId: account.id })}
-                  >
-                    <Pencil size={18} aria-hidden="true" />
-                  </button>
-                  <button
-                    className="icon-btn danger"
-                    aria-label={`Delete ${account.name}`}
-                    onClick={() => void onDelete(account)}
-                  >
-                    <Trash2 size={18} aria-hidden="true" />
-                  </button>
-                </div>
+                  <ChevronRight size={18} className="row-chevron" aria-hidden="true" />
+                </button>
               </li>
             );
           })}

@@ -188,7 +188,7 @@ export default function CategoryForm({ category, inside, onDone, onDelete }: Pro
           })}
         </div>
       </fieldset>
-      <div className="form-actions">
+      <div className="form-actions sticky-actions">
         {onDelete && (
           <button type="button" className="danger push-start" disabled={busy} onClick={onDelete}>
             Delete

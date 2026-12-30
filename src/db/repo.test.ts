@@ -171,6 +171,22 @@ describe('transfers', () => {
     await deleteTransaction(leg.id);
     expect(await listTransactions()).toHaveLength(0);
   });
+
+  test('a deletion can be taken back, whole and with the same ids', async () => {
+    const a1 = await addAccount({ name: 'A1', type: 'cash', startingBalance: 0 });
+    const a2 = await addAccount({ name: 'A2', type: 'ewallet', startingBalance: 0 });
+    await addTransfer({ fromAccountId: a1, toAccountId: a2, amount: 3000, date: '2026-07-15', note: 'top-up' });
+    await addTransaction({ date: '2026-07-16', accountId: a1, amount: -500, note: 'lunch' });
+    const before = await listTransactions();
+    const undoLunch = await deleteTransaction(before[0].id);
+    const undoTransfer = await deleteTransaction(before[1].id);
+    expect(await listTransactions()).toHaveLength(0);
+    await undoTransfer();
+    await undoLunch();
+    expect(await listTransactions()).toEqual(before);
+    await undoLunch(); // pressing it twice adds nothing
+    expect(await listTransactions()).toHaveLength(3);
+  });
 });
 
 describe('categories', () => {

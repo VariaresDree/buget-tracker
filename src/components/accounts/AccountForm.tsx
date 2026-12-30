@@ -14,9 +14,11 @@ import { showToast, useAppStore } from '../../store/useAppStore';
 interface Props {
   account?: Account;
   onDone: () => void;
+  /** Offered when editing. */
+  onDelete?: () => void;
 }
 
-export default function AccountForm({ account, onDone }: Props) {
+export default function AccountForm({ account, onDone, onDelete }: Props) {
   const [name, setName] = useState(account?.name ?? '');
   const [type, setType] = useState<AccountType>(account?.type ?? 'cash');
   const main = useAppStore((s) => s.settings.currencyCode);
@@ -142,7 +144,12 @@ export default function AccountForm({ account, onDone }: Props) {
           <FieldError error={error} field="account-goal-by" />
         </>
       )}
-      <div className="form-actions">
+      <div className="form-actions sticky-actions">
+        {onDelete && (
+          <button type="button" className="danger push-start" disabled={busy} onClick={onDelete}>
+            Delete
+          </button>
+        )}
         <button type="button" className="secondary" onClick={onDone}>
           Cancel
         </button>
