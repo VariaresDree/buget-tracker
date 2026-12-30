@@ -1,4 +1,5 @@
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { ChevronLeft, ChevronRight, Target } from 'lucide-react';
 import type { Category } from '../../db/repo';
 import { useAccounts } from '../../hooks/useAccounts';
@@ -14,7 +15,6 @@ import { currencySymbol, isForeign, mainSpending } from '../../lib/currency';
 import { addMonths, formatMonth, monthOf, todayISO } from '../../lib/dates';
 import { mayLeave, useAppStore } from '../../store/useAppStore';
 import EmptyState from '../common/EmptyState';
-import ErrorBoundary from '../common/ErrorBoundary';
 import AccountChips from './AccountChips';
 import BackupNudge from './BackupNudge';
 import BalanceHero from './BalanceHero';
@@ -24,10 +24,9 @@ import ComingUp from './ComingUp';
 import DailyTracker from './DailyTracker';
 import MonthlyTrend from './MonthlyTrend';
 import SavingsGoals from './SavingsGoals';
+import SpendingPie from './SpendingPie';
 import TrophyStrip from './TrophyStrip';
-
-// The chart library is over a third of the app's code. AppShell fetches it early.
-const CategoryPie = lazy(() => import('./CategoryPie'));
+import YearReview from './YearReview';
 
 export default function DashboardScreen() {
   const categories = useCategories();
@@ -98,26 +97,47 @@ export default function DashboardScreen() {
   }, [accounts, allTransactions, balances, main, month]);
   const slices = useMemo(() => pieData(categories, rolled), [categories, rolled]);
   const hasBudgets = categories.some((c) => c.monthlyCap !== null);
-  const [planning, setPlanning] = useState(false);
-  function closePlanner() {
+  const [panel, setPanel] = useState<'budgets' | 'year' | null>(null);
+  function closePanel() {
     if (!mayLeave()) return false;
-    setPlanning(false);
+    setPanel(null);
     return true;
   }
-  useBackClose(planning, closePlanner);
+  useBackClose(panel !== null, closePanel);
 
   function barProps({ id, name, color }: Category) {
     const { spent, cap, remaining, over } = rowById.get(id)!;
     return { name, color, spent, cap, remaining, over, symbol };
   }
 
-  if (planning && transactions) {
+  if (panel === 'budgets' && transactions) {
     return (
       <BudgetPlanner
         categories={categories}
         transactions={transactions}
         symbol={symbol}
-        onDone={closePlanner}
+        onDone={closePanel}
+      />
+    );
+  }
+
+  if (panel === 'year' && transactions) {
+    return (
+      <YearReview
+        transactions={transactions}
+        categories={categories}
+        month={month}
+        symbol={symbol}
+        onlyMain={others.length > 0 ? main : null}
+        onMonth={(chosen) => {
+          flushSync(() => {
+            setMonth(chosen);
+            setPanel(null);
+          });
+          // Closing puts Home back where it was left; a month just chosen starts at its top.
+          document.documentElement.scrollTop = 0;
+        }}
+        onDone={closePanel}
       />
     );
   }
@@ -181,7 +201,7 @@ export default function DashboardScreen() {
           <div className="tracker-head">
             <h3 className="section-title">Budgets</h3>
             {shown.length > 0 && (
-              <button type="button" className="text-btn" onClick={() => setPlanning(true)}>
+              <button type="button" className="text-btn" onClick={() => setPanel('budgets')}>
                 {hasBudgets ? 'Edit budgets' : 'Set budgets'}
               </button>
             )}
@@ -205,7 +225,7 @@ export default function DashboardScreen() {
                 onAction={() =>
                   // Nothing spent lately to plan from: they are set one by one there.
                   budgetPlan(categories, transactions, todayISO()).length > 0
-                    ? setPlanning(true)
+                    ? setPanel('budgets')
                     : setActiveTab('categories')
                 }
               />
@@ -256,17 +276,14 @@ export default function DashboardScreen() {
         </div>
         <div>
           <h3 className="section-title">Spending by category</h3>
-          <ErrorBoundary>
-            <Suspense fallback={<div className="chart-box chart-loading" />}>
-              <CategoryPie slices={slices} symbol={symbol} />
-            </Suspense>
-          </ErrorBoundary>
+          <SpendingPie slices={slices} symbol={symbol} />
           {transactions && (
             <MonthlyTrend
               transactions={transactions}
               month={month}
               symbol={symbol}
               onSelect={setMonth}
+              onYear={() => setPanel('year')}
             />
           )}
         </div>

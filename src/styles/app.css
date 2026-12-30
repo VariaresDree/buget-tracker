@@ -1539,6 +1539,7 @@ button.danger {
 }
 
 .panel-form h2,
+.year-review .form-head h2,
 .import-step > h2 {
   margin: 0;
   font-size: var(--fs-title);
@@ -2418,6 +2419,13 @@ input[type='color'] {
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
+}
+
+/* On its own there is nothing above to be set apart from. */
+.day-rows:first-child {
+  margin: 0;
+  padding: 0;
+  border: none;
 }
 
 .day-rows li {

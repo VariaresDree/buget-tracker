@@ -95,3 +95,12 @@ describe('monthTotals', () => {
     expect(totals).toEqual({ income: 50000, expense: 2000 });
   });
 });
+
+test('a year counts all of its months and none of its neighbours', () => {
+  const rows = [
+    tx('2025-12-31', -100, 1), tx('2026-01-01', -200, 1), tx('2026-12-31', -300, 1),
+    tx('2026-06-15', 900, 2), tx('2027-01-01', -400, 1),
+  ];
+  expect(categorySpend(rows, '2026')).toEqual(new Map([[1, 500]]));
+  expect(monthTotals(rows, '2026')).toEqual({ income: 900, expense: 500 });
+});

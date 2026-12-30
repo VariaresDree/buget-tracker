@@ -1,7 +1,5 @@
 // Pure budget math over decrypted values (no crypto, no Dexie).
 
-import { monthOf } from './dates';
-
 interface CategoryLike {
   id: number;
   type: 'expense' | 'income';
@@ -23,15 +21,15 @@ export interface BudgetRow {
   over: boolean;
 }
 
-/** Expense spend per category for one month; uncategorized under the null key. */
+/** Expense spend per category in one month, or a whole year given as YYYY; uncategorized under the null key. */
 export function categorySpend(
   transactions: TxLike[],
-  month: string,
+  period: string,
 ): Map<number | null, number> {
   const spend = new Map<number | null, number>();
   for (const tx of transactions) {
     if (tx.amount >= 0 || tx.transferGroupId !== null) continue;
-    if (monthOf(tx.date) !== month) continue;
+    if (!tx.date.startsWith(period)) continue;
     spend.set(tx.categoryId, (spend.get(tx.categoryId) ?? 0) - tx.amount);
   }
   return spend;
@@ -57,15 +55,15 @@ export function budgetRows(
     });
 }
 
-/** Income and expense totals (both positive) for one month, transfers excluded. */
+/** Income and expense totals (both positive) in one month, or a year given as YYYY, transfers excluded. */
 export function monthTotals(
   transactions: TxLike[],
-  month: string,
+  period: string,
 ): { income: number; expense: number } {
   let income = 0;
   let expense = 0;
   for (const tx of transactions) {
-    if (tx.transferGroupId !== null || monthOf(tx.date) !== month) continue;
+    if (tx.transferGroupId !== null || !tx.date.startsWith(period)) continue;
     if (tx.amount >= 0) income += tx.amount;
     else expense -= tx.amount;
   }
