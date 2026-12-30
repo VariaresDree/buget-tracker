@@ -10,7 +10,10 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       // The default list leaves fonts out, and they must be there offline too.
-      workbox: { globPatterns: ['**/*.{js,css,html,woff2}'] },
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,woff2}'],
+        importScripts: ['release-storage.js'],
+      },
       manifest: {
         name: 'Budget Tracker',
         short_name: 'Budget',

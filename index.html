@@ -8,9 +8,69 @@
     <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-title" content="Budget" />
     <title>Budget Tracker</title>
+    <style>
+      .start {
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        padding: 24px;
+        text-align: center;
+      }
+      .start p {
+        max-width: 34ch;
+        margin: 0;
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- Shown at once, so opening never looks frozen. The app replaces it when it starts. -->
+    <div id="root">
+      <div class="start" role="status">
+        <img src="./icons/icon.svg" alt="" width="96" height="96" />
+        <p id="start-note">Opening your vault…</p>
+        <button id="start-repair" class="btn-primary" hidden>Repair and reopen</button>
+      </div>
+    </div>
+    <script>
+      // For when the app's own files are what is missing. Fetches them again; what is
+      // saved on the device is kept elsewhere and stays as it is.
+      setTimeout(function () {
+        var note = document.getElementById('start-note');
+        if (!note) return; // the app has started
+        var button = document.getElementById('start-repair');
+        note.textContent = 'Part of the app didn’t load. Your data is safe on this device.';
+        button.hidden = false;
+        button.onclick = function () {
+          if (!navigator.onLine) {
+            note.textContent = 'Connect to the internet, then try again.';
+            return;
+          }
+          button.disabled = true;
+          var worker = navigator.serviceWorker;
+          Promise.resolve(worker && worker.getRegistration())
+            .then(function (registration) {
+              if (!registration) return;
+              return caches.keys().then(function (names) {
+                var own = names.filter(function (name) {
+                  return name.endsWith(registration.scope); // others may share this address
+                });
+                return Promise.all(
+                  own.map(function (name) {
+                    return caches.delete(name);
+                  }).concat(registration.unregister()),
+                );
+              });
+            })
+            .catch(function () {})
+            .then(function () {
+              location.reload();
+            });
+        };
+      }, 10000);
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
