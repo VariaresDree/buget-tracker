@@ -5,6 +5,7 @@ import App from '../App';
 // test that takes longer than findBy waits.
 import '../components/dashboard/CategoryPie';
 import { db } from '../db/db';
+import { clearCopies } from '../lib/dayCopies';
 import { useAppStore } from '../store/useAppStore';
 
 export const PASSPHRASE = 'correct horse battery';
@@ -17,6 +18,7 @@ export async function resetApp() {
   useAppStore.setState(initialState, true);
   await db.delete();
   await db.open();
+  await clearCopies();
 }
 
 /** Create a vault; leaves the store unlocked so repo seeds can run. */

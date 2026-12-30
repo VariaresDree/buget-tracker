@@ -249,6 +249,12 @@ export const useAppStore = create<AppState>()((set) => ({
     const dailyBudget = await getDailyBudget();
     if (lockedAgain()) return true;
     set({ dailyBudget });
+    // Before anything is logged or synced in. Never worth holding up a sync for long.
+    const { keepDayCopy } = await import('../lib/dayCopies');
+    const copied = Promise.race([
+      keepDayCopy().catch(() => {}),
+      new Promise((resolve) => setTimeout(resolve, 3000)),
+    ]);
     await runDueRecurring();
     // Rows auto-generated just now are not user edits; don't let them mark the vault dirty.
     if (!wasDirty) await db.meta.delete('dirty');
@@ -262,7 +268,9 @@ export const useAppStore = create<AppState>()((set) => ({
       dirtyMarked: wasDirty,
     });
     // Pull any updates made on other devices (non-blocking, offline-safe).
-    void useAppStore.getState().refreshSyncEmail().then(() => useAppStore.getState().runSync());
+    void copied
+      .then(() => useAppStore.getState().refreshSyncEmail())
+      .then(() => useAppStore.getState().runSync());
     return true;
   },
 

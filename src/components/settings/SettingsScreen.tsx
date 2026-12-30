@@ -13,6 +13,8 @@ import {
   saveFile,
   type SafetySnapshot,
 } from '../../lib/backupFile';
+import { formatDay } from '../../lib/dates';
+import { clearCopies, goBackTo, listCopies, type DayCopy } from '../../lib/dayCopies';
 import { transactionsCsv } from '../../lib/exportCsv';
 import { storageStatus } from '../../lib/persistence';
 import { showToast, useAppStore, type Settings } from '../../store/useAppStore';
@@ -25,6 +27,10 @@ const THEMES: [Settings['theme'], string][] = [
   ['dark', 'Astral Vault (dark)'],
   ['light', 'Liyue Golden Treasury (light)'],
 ];
+
+/** "Mon, 28 Dec, 9:14 AM" */
+const copyTime = ({ at, day }: DayCopy) =>
+  `${formatDay(day)}, ${new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
 
 /** Read a File as text; prefers Blob.text, falls back to FileReader (jsdom). */
 function readText(file: File): Promise<string> {
@@ -92,11 +98,29 @@ export default function SettingsScreen() {
   const lastBackupAt = useAppStore((s) => s.lastBackupAt);
   const [persisted, setPersisted] = useState<boolean | null>(null);
   const [safety, setSafety] = useState<SafetySnapshot | null>(null);
+  const [copies, setCopies] = useState<DayCopy[]>([]);
+  const syncs = useAppStore((s) => s.syncEmail !== null);
 
   useEffect(() => {
     void storageStatus().then((s) => setPersisted(s.persisted));
     void getSafetySnapshot().then(setSafety);
+    void listCopies().then(setCopies);
   }, []);
+
+  async function onGoBack(copy: DayCopy) {
+    if (
+      !window.confirm(
+        `Go back to ${copyTime(copy)}? Everything added or changed since then is undone${
+          syncs ? ', on your synced devices too' : ''
+        }, and the app locks. A copy of how things are now is kept first.${
+          copy.earlierPassphrase ? ' It opens with the passphrase you used then.' : ''
+        }`,
+      )
+    ) {
+      return;
+    }
+    await goBackTo(copy.at);
+  }
 
   async function onRestoreSafety() {
     if (!safety) return;
@@ -125,6 +149,9 @@ export default function SettingsScreen() {
     setBusy(true);
     try {
       await changePassphrase(current, next);
+      // The old passphrase would still open these.
+      await clearCopies();
+      setCopies([]);
       setPassDone(true);
       setShowPassphrase(false);
       setCurrent('');
@@ -267,6 +294,35 @@ export default function SettingsScreen() {
             </>
           )}
         </p>
+        {copies.length > 0 && (
+          <details className="more-filters">
+            <summary>Earlier copies ({copies.length})</summary>
+            <p className="helper-text">
+              Kept each day you open the app, for the last 14 days with changes. They are encrypted
+              and only on this device, so still export a backup now and then.
+            </p>
+            <ul className="day-rows" aria-label="Earlier copies">
+              {copies.map((copy) => (
+                <li key={copy.at}>
+                  <span className="row-main">
+                    <strong>{copyTime(copy)}</strong>
+                    <span className="muted">
+                      {copy.entries} {copy.entries === 1 ? 'entry' : 'entries'}
+                      {copy.earlierPassphrase && ' · earlier passphrase'}
+                    </span>
+                  </span>
+                  <button
+                    className="secondary"
+                    aria-label={`Go back to ${copyTime(copy)}`}
+                    onClick={() => void onGoBack(copy)}
+                  >
+                    Go back
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
         <div className="backup-actions">
           <button className="secondary" onClick={() => void onExportCsv()}>
             Export transactions (CSV)
