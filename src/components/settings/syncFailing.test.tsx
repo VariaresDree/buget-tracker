@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { beforeEach, expect, test, vi } from 'vitest';
 import { useAppStore } from '../../store/useAppStore';
 import { resetApp } from '../../test/helpers';
@@ -24,6 +24,22 @@ test('Settings explains the sign-in form that appears when the server is unreach
   useAppStore.setState({ syncEmail: null, syncFailing: true });
   render(<SyncSection />);
   expect(screen.getByText(/couldn’t reach the sync server/i)).toBeInTheDocument();
+  vi.stubEnv('VITE_SUPABASE_URL', '');
+  vi.stubEnv('VITE_SUPABASE_ANON_KEY', '');
+});
+
+test('Settings numbers the synced copy, so two devices can be compared', () => {
+  vi.stubEnv('VITE_SUPABASE_URL', 'https://sync.example.test');
+  vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'key');
+  useAppStore.setState({
+    syncEmail: 'me@example.test', lastSyncedAt: Date.now(), syncVersion: 14,
+  });
+  render(<SyncSection />);
+  expect(screen.getByText(/^Last synced .*, copy 14\.$/)).toBeInTheDocument();
+  expect(screen.getByText(/same copy number have the same data/)).toBeInTheDocument();
+
+  act(() => useAppStore.setState({ syncStatus: 'error' }));
+  expect(screen.queryByText(/same copy number/)).not.toBeInTheDocument();
   vi.stubEnv('VITE_SUPABASE_URL', '');
   vi.stubEnv('VITE_SUPABASE_ANON_KEY', '');
 });
