@@ -76,6 +76,24 @@ describe('syncNow', () => {
     expect(applyRemote).not.toHaveBeenCalled();
   });
 
+  test('an upload downloads the whole copy only when another device changed it', async () => {
+    const gw = fakeGateway(await stored(REMOTE, 4));
+    const fetch = vi.spyOn(gw, 'fetch');
+    await syncNow({ ...deps, gateway: gw, localVersion: 4 });
+    expect(fetch).not.toHaveBeenCalled();
+
+    applyRemote.mockResolvedValue(true);
+    await syncNow({ ...deps, gateway: gw, localVersion: 4 }); // now at 5
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  test('a copy deleted while it is being looked at is uploaded again', async () => {
+    const gw = fakeGateway(await stored(REMOTE, 9));
+    gw.fetch = async () => (gw.row = null);
+    const result = await syncNow({ ...deps, gateway: gw, localVersion: 4 });
+    expect(result).toEqual({ action: 'push', version: 1 });
+  });
+
   test('with nothing to do, only the version number is downloaded', async () => {
     const gw = fakeGateway(await stored(REMOTE, 4));
     const fetch = vi.spyOn(gw, 'fetch');
