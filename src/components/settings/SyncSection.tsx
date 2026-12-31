@@ -11,6 +11,7 @@ export default function SyncSection() {
   const syncStatus = useAppStore((s) => s.syncStatus);
   const syncFailing = useAppStore((s) => s.syncFailing);
   const lastSyncedAt = useAppStore((s) => s.lastSyncedAt);
+  const syncVersion = useAppStore((s) => s.syncVersion);
   const refreshSyncEmail = useAppStore((s) => s.refreshSyncEmail);
   const runSync = useAppStore((s) => s.runSync);
 
@@ -74,9 +75,12 @@ export default function SyncSection() {
                 : syncStatus === 'error'
                 ? 'Last sync failed — will retry.'
                 : lastSyncedAt
-                  ? `Last synced ${new Date(lastSyncedAt).toLocaleTimeString()}.`
+                  ? `Last synced ${new Date(lastSyncedAt).toLocaleTimeString()}, copy ${syncVersion}.`
                   : 'Not synced yet.'}
           </p>
+          {syncStatus === 'idle' && lastSyncedAt && (
+            <p className="muted">Devices showing the same copy number have the same data.</p>
+          )}
           {syncStatus === 'passphrase' && <ChooseCopy />}
           <div className="backup-actions">
             <button

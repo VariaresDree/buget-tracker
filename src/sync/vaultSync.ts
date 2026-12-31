@@ -57,22 +57,23 @@ export async function syncNow(deps: SyncDeps): Promise<SyncResult> {
   let { localVersion, agreedSalt, dirty } = deps;
   let action: SyncAction = 'push';
 
-  if (!dirty) {
-    const head = await gateway.head();
-    if (head?.version === localVersion && head.saltB64 === agreedSalt) {
-      return { action: 'noop', version: localVersion };
-    }
-  }
-
   // Each failed upload means another device got in first: merge that, and retry.
   for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
-    const remote = await gateway.fetch();
+    const head = await gateway.head();
+    if (!dirty && head?.version === localVersion && head.saltB64 === agreedSalt) {
+      return { action: 'noop', version: localVersion };
+    }
+
+    let serverVersion = head?.version ?? 0;
     // Version numbers only compare within one copy. If the server's was deleted and
     // made anew by another device, they start over, but its salt is a different one.
-    if (remote && (remote.version > localVersion || remote.kdf.saltB64 !== agreedSalt)) {
+    if (head && (head.version > localVersion || head.saltB64 !== agreedSalt)) {
+      // The whole copy grows with every entry, so it is only downloaded when it is news.
+      const remote = await gateway.fetch();
+      if (!remote) continue; // deleted just now
       const json = await decryptVault(sessionKey, remote.ciphertext);
       dirty = await deps.applyRemote(json);
-      localVersion = remote.version;
+      localVersion = serverVersion = remote.version;
       agreedSalt = remote.kdf.saltB64;
       await deps.onVersion(localVersion, json, remote.kdf, dirty);
       if (!dirty) return { action: 'pull', version: localVersion };
@@ -80,7 +81,7 @@ export async function syncNow(deps: SyncDeps): Promise<SyncResult> {
     }
 
     const json = await deps.exportBackup();
-    const version = (remote?.version ?? 0) + 1;
+    const version = serverVersion + 1;
     const { ok } = await gateway.push({
       ciphertext: await encryptVault(sessionKey, json),
       kdf: deps.kdf,

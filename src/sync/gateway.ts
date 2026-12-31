@@ -35,8 +35,9 @@ export function supabaseGateway(): VaultGateway {
 
     async push(row) {
       const sb = await getSupabase();
-      const { data: userData } = await sb.auth.getUser();
-      const userId = userData.user?.id;
+      // Read on this device. The server checks the owner of every row it is sent anyway.
+      const { data: signIn } = await sb.auth.getSession();
+      const userId = signIn.session?.user.id;
       if (!userId) throw new Error('Not signed in.');
 
       if (row.version === 1) {
